@@ -114,6 +114,24 @@ A.SUBS = {
   coral: { label: 'Crushed coral', b: [176, 176, 168], c: [[187, 187, 180], [163, 162, 152], [195, 191, 184], [148, 145, 134]], r: [1.5, 4.5] },
   pebbles: { label: 'River pebbles', b: [120, 116, 108], c: [[150, 144, 134], [96, 92, 86], [176, 168, 150], [70, 70, 68], [130, 112, 96]], r: [5, 11] },
   lava: { label: 'Volcanic grit', b: [74, 44, 38], c: [[100, 60, 48], [50, 34, 30], [130, 80, 60], [28, 24, 24]], r: [2, 6] },
+  aquasoil: { label: 'Aqua soil (brown)', b: [54, 36, 24], c: [[86, 58, 38], [62, 42, 28], [108, 76, 50], [42, 28, 20]], r: [3, 5], lit: .2 },
+  fuji: { label: 'Fuji sand (black)', b: [30, 29, 30], c: [[58, 55, 54], [26, 25, 27], [84, 78, 74], [14, 14, 16], [96, 72, 58]], r: [1.6, 3.4], lit: .16 },
+  oiso: { label: 'Oiso sand', b: [126, 120, 106], c: [[190, 180, 158], [86, 84, 80], [150, 118, 88], [222, 214, 196], [52, 52, 52], [132, 140, 128]], r: [1.8, 3.6], lit: .14 },
+  tadasuna: { label: 'Tada river sand', b: [150, 112, 74], c: [[188, 142, 96], [122, 86, 56], [214, 180, 136], [164, 104, 66], [96, 82, 68]], r: [1.6, 3.8], lit: .14 },
+};
+/** grains of one floor type painted into a canvas (the tank floor and the picker pictures use the same routine) */
+A.drawSub = function (x, W, H, sub, n) {
+  const rr = (a, b) => a + Math.random() * (b - a); x.fillStyle = `rgb(${sub.b})`; x.fillRect(0, 0, W, H);
+  for (let i = 0; i < n; i++) { const c = sub.c[(Math.random() * sub.c.length) | 0], r = rr(sub.r[0], sub.r[1]) * .9 + .6, px = Math.random() * W, py = Math.random() * H;
+    x.fillStyle = `rgb(${c[0] + rr(-10, 10) | 0},${c[1] + rr(-10, 10) | 0},${c[2] + rr(-10, 10) | 0})`; x.beginPath(); x.ellipse(px, py, r, r * rr(.7, 1), Math.random() * 3, 0, Math.PI * 2); x.fill(); x.strokeStyle = 'rgba(0,0,0,.28)'; x.lineWidth = .7; x.stroke();
+    if (sub.lit) { x.fillStyle = `rgba(255,244,225,${sub.lit * rr(.4, 1.4)})`; x.beginPath(); x.ellipse(px - r * .25, py - r * .3, r * .45, r * .3, -.6, 0, Math.PI * 2); x.fill(); } }
+};
+const subPics = {};
+A.subThumb = function (key) {
+  if (subPics[key]) return subPics[key];
+  const c = document.createElement('canvas'); c.width = c.height = 112; const x = c.getContext('2d'), s = A.SUBS[key]; A.drawSub(x, 112, 112, s, s.r[1] > 7 ? 130 : s.r[0] < 1.3 ? 520 : 330);
+  const g = x.createRadialGradient(44, 40, 10, 56, 56, 84); g.addColorStop(0, 'rgba(255,255,255,.14)'); g.addColorStop(1, 'rgba(0,0,0,.34)'); x.fillStyle = g; x.fillRect(0, 0, 112, 112);
+  return subPics[key] = c.toDataURL('image/jpeg', .86);
 };
 A.WATER = {
   clear: { label: 'Crystal clear', color: '#1288a0', murk: .75, haze: 1, tint: .16 },
@@ -189,7 +207,7 @@ A.HABITATS = {
 /* ---------- defaults for every setting ---------- */
 A.DEFAULTS = {
   adaptDecor: false, perfMode: 'auto', shape: 'panoramic', w: 120, h: 55, d: 50, waterLevel: .94, glassOpacity: .07, glassTint: '#9fe8e8', frame: 'thin', frameColor: '#0f1418', lid: false, lidLight: '#fff4e0',
-  stand: 'walnut', standColor: '#4a3322', standH: 70, substrate: 'gravel', wallSub: 'same', noneMode: 'open', timeScale: 1, roomSkirtOn: false, roomSkirt: '#b9b2a6', roomWallOn: false, roomWall: '#d8cfc0', roomFloorOn: false, roomFloor: '#7a5a3a', roomCeilOn: false, roomCeil: '#eeeae0', roomLamp: 0, roomLampColor: '#fff2d8', roomLampPos: 'ceiling', terrain: 'natural', bankW: 1, bankH: 1, sideN: true, sideS: true, sideE: true, sideW: true, feat: 'none', fx: [], trunks: true, trunkDen: 1, wallRough: 1, worldScale: 1, subColor: '#ffffff', relief: 1,
+  stand: 'walnut', standColor: '#4a3322', standH: 70, substrate: 'gravel', wallSub: 'same', bgBlur: .2, bgDim: 0, moss: false, hitch: false, noneMode: 'open', timeScale: 1, roomSkirtOn: false, roomSkirt: '#b9b2a6', roomWallOn: false, roomWall: '#d8cfc0', roomFloorOn: false, roomFloor: '#7a5a3a', roomCeilOn: false, roomCeil: '#eeeae0', roomLamp: 0, roomLampColor: '#fff2d8', roomLampPos: 'ceiling', terrain: 'natural', bankW: 1, bankH: 1, sideN: true, sideS: true, sideE: true, sideW: true, feat: 'none', fx: [], trunks: true, trunkDen: 1, wallRough: 1, worldScale: 1, subColor: '#ffffff', relief: 1,
   back: 'water', backA: '#0b3d4a', backB: '#021016',
   water: 'clear', waterColor: '#1288a0', murk: 1, tint: .16,
   exposure: .8, keyI: .8, sat: 1.3, streams: [], rig: { mode: 'chase', dist: 3.5, spin: 1.5, auto: false, every: 12, randAngle: false }, bubbleSize: 1.1, predation: true, respawnEaten: true, boundary: true, camLimit: 'free', keyColor: '#fff0d6', rayI: .2, raySpread: .65, raySharp: 1.5, rayGlow: 0, rayHaze: .1, rayFade: 1.35, rayAngle: 29, rayDir: 30, rayColor: '#cff7e4',

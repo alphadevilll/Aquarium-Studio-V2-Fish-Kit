@@ -27,10 +27,10 @@ const P = {
 const ic = (n, s = 22) => h('span', { class: 'ux-ic', html: `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>` });
 
 /* ------------------------------------------------------------------ pages */
-const TANK = [['Habitats', 'Habitats'], ['Tank', 'Size & glass'], ['Water', 'Water & light'], ['Scene', 'Backdrop'], ['Visuals', 'Graphics'], ['Terrain', 'Terrain'], ['Camera', 'Camera'], ['Files', 'Save & load']];
+const TANK = [['Habitats', 'Habitats'], ['Tank', 'Size & glass'], ['Gravel', 'Gravel'], ['Scene', 'Background'], ['Water', 'Water & light'], ['Visuals', 'Effects'], ['Terrain', 'Terrain'], ['Camera', 'Camera'], ['Files', 'Save & load']];
 const SUB = {
   Fish: [['mine', 'My fish', /stocking|amount of each|mass school|special fish|roster/i], ['act', 'Behaviour', /movement|behaviour|feeding|hunting|bait|animation|clock/i], ['ev', 'Events', /.*/]],
-  Decor: [['mine', 'My decor', /placed decor|amount of each/i], ['fill', 'Paint & fill', /paint|fill|distribution/i], ['size', 'Sizes', /.*/]]
+  Decor: [['mine', 'My decor', /placed decor|amount of each/i], ['gravel', 'Gravel', /(?!)/], ['fill', 'Paint & fill', /paint|fill|distribution/i], ['size', 'Sizes', /.*/]]
 };
 const state = { mode: null, size: 'half', tank: 'Habitats', sub: { Fish: 'mine', Decor: 'mine', sel: 0 }, open: {}, dirty: true };
 
@@ -63,7 +63,7 @@ function cardEl(key, g, first) {
   return sec;
 }
 function cardify(root, key, sub) {
-  let groups = splitCards(root).filter(g => g.el || g.nodes.length); if (!groups.length) return;
+  prune(root); let groups = splitCards(root).filter(g => g.el || g.nodes.some(useful) || (!g.title && g.nodes.length)); if (!groups.length) return;
   const els = []; let shown = 0;
   for (const g of groups) {
     const which = sub ? (sub.find(s => s[2].test(g.title || g.nodes.map(n => n.id || '').join(' '))) || sub[sub.length - 1])[0] : null;
@@ -72,6 +72,46 @@ function cardify(root, key, sub) {
     els.push(el);
   }
   root.replaceChildren(...els);
+}
+
+/* ------------------------------------------------------------------ settings that had no visible purpose are not offered */
+const DROP = {
+  rows: /^(big fish chase|scale decor|glass strength|glass tint|substrate|terrain relief|custom backdrop|backdrop$|wall tint|cycle speed|sharpness$|forward glow|haze$|fade with depth|direction$|stream bubble size|stream density|stream spread|caustics$|hd visuals|backdrop & reflections|backdrop soft focus|backdrop brightness|hd brightness|new habitats use hd|camera limits|random angle|see-through: fade|sometimes show animated|random events: spawn|fish kit |simulation speed|fish bump apart|blood cloud|rarely spawn fish|grow small moss|cinematic zoom-out|fish alternate between|frosted-glass)/i,
+  cards: /^(quality|display|camera moves|advanced animation|simulation clock|special fish|bait-ball schools|hd plants|fill gaps|plant height limits|randomise sizes|distribution|world size|water features|borders|interior features|behaviour extras)/i,
+  buttons: /swap placed|swap back|trigger an event now|all hotkeys|undo last 10|^＋ (sardines|pilot fish)$/i
+};
+function prune(root) {
+  for (const n of root.querySelectorAll('.row, .chk')) { const l = n.matches('label') ? n : n.querySelector('label') || n; if (DROP.rows.test(l.textContent.trim())) (n.closest('.row') || n).remove(); }
+  for (const b of root.querySelectorAll('button')) if (DROP.buttons.test(b.textContent.trim())) b.remove();
+  for (const s of root.querySelectorAll('summary')) if (DROP.cards.test(s.textContent.trim())) s.parentNode.remove();
+  for (const h3 of [...root.querySelectorAll('h3')]) if (DROP.cards.test(h3.textContent.trim())) { let n = h3.nextSibling; while (n && !(n.nodeType === 1 && /^(H3|DETAILS)$/.test(n.tagName))) { const nx = n.nextSibling; n.remove(); n = nx; } h3.remove(); }
+}
+const useful = n => n.nodeType === 1 && !n.classList.contains('note') && (n.matches('button,.row,.chk,select,input,canvas') || !!n.querySelector('button,.row,.chk,select,input,canvas'));
+
+/* ------------------------------------------------------------------ pages of our own: gravel and background */
+const box = (title, ...k) => h('section', { class: 'ux-card', 'data-t': title }, h('div', { class: 'ux-h ux-static' }, title), h('div', { class: 'ux-b' }, ...k));
+function slider(label, key, min, max, step, show, apply) {
+  const v = +App.S[key] || 0, out = h('output', {}, show(v)), inp = h('input', { type: 'range', min, max, step, value: v, 'aria-label': label, oninput: e => { const n = +e.target.value; out.textContent = show(n); apply(n); } });
+  return h('div', { class: 'row' }, h('label', {}, label), h('div', { class: 'sl' }, inp), out);
+}
+const FLOORS = ['aquasoil', 'fuji', 'oiso', 'tadasuna', 'white', 'sand', 'gravel', 'black', 'soil', 'coral', 'pebbles', 'lava', 'slate', 'clay', 'peat', 'mud'];
+function gravelPage() {
+  const S = App.S, tiles = h('div', { class: 'ux-tiles' }, ...FLOORS.filter(k => A.SUBS[k]).map(k => h('button', { class: 'ux-tile' + (S.substrate === k ? ' on' : ''), 'aria-pressed': S.substrate === k, 'data-sub': k,
+    onclick: () => { App.S.subColor = '#ffffff'; App.set('substrate', k, 'tank'); for (const b of tiles.children) b.classList.toggle('on', b.dataset.sub === k); App.toast(A.SUBS[k].label); } }, h('img', { alt: '', src: A.subThumb(k) }), h('span', {}, A.SUBS[k].label))));
+  const tint = h('input', { type: 'color', value: S.subColor || '#ffffff', 'aria-label': 'Gravel colour tint', onchange: e => App.set('subColor', e.target.value, 'tank') });
+  return [box('Gravel for the whole tank', tiles), box('Shape of the floor', slider('Hills and slopes', 'relief', 0, 2.5, .05, v => Math.round(v * 100) + '%', v => App.set('relief', v, 'tank')), h('div', { class: 'row s' }, h('label', {}, 'Colour tint'), tint))];
+}
+function backPage() {
+  const S = App.S, live = k => v => { App.S[k] = v; App.dirty(); };
+  const pick = (label, key, map, tag) => h('div', { class: 'row s' }, h('label', {}, label), h('select', { 'aria-label': label, onchange: e => App.set(key, e.target.value, tag) }, ...Object.entries(map).map(([v, l]) => h('option', { value: v, selected: S[key] === v }, l))));
+  const BACKS = { smoke: 'Clear glass (see the room)', black: 'Black', blue: 'Deep blue', teal: 'Teal' };
+  return [box('Behind the tank', slider('Background blur', 'bgBlur', 0, 1, .02, v => v < .01 ? 'Off' : Math.round(v * 100) + '%', live('bgBlur')), slider('Darken background', 'bgDim', 0, .9, .02, v => v < .01 ? 'Off' : Math.round(v * 100) + '%', live('bgDim')),
+    h('div', { class: 'note' }, 'Only the room is affected. The tank, fish and plants stay sharp.')),
+    box('Scene', pick('Room', 'room', A.ROOMS, 'tank'), pick('Back glass', 'back', BACKS, 'tank'))];
+}
+function shuffle(what) { return async () => { if (V8.busy) return; V8.busy = true; try { await A.compose({ keep: what }); App.toast(what === 'decor' ? 'New fish, same decor' : 'New decor, same fish'); if (V8.saveBtn) V8.saveBtn(); } catch (e) { A.fail(e); } V8.busy = false; }; }
+function shuffleCard(tab) {
+  return h('section', { class: 'ux-card ux-plain ux-shuffle', 'data-t': '' }, h('div', { class: 'ux-b' }, h('button', { class: 'pri', style: 'width:100%', onclick: tab === 'Fish' ? shuffle('decor') : shuffle('fish') }, tab === 'Fish' ? '🎲 Different fish, same tank' : '🎲 Different decor, same tank')));
 }
 
 /* ------------------------------------------------------------------ the sheet */
@@ -86,7 +126,7 @@ function show(el) { for (const e of [pane, rins, morePage, results]) e.classList
 function fill(keep) {
   const m = state.mode; if (!m) return; const top = keep ? body.scrollTop : 0;
   lens.hidden = m !== 'tank' && m !== 'search'; searchRow.hidden = m !== 'search' && !(m === 'tank' && state.searching); subEl.textContent = '';
-  if (m === 'tank') { titleEl.textContent = 'Tank'; chipRow(TANK, state.tank, id => { state.tank = id; fill(); }); show(pane); UI.tab = state.tank; UI.render(); }
+  if (m === 'tank') { titleEl.textContent = 'Tank'; if (state.tank === 'Terrain' && !App.tank.bank) state.tank = 'Tank'; chipRow(TANK.filter(t => t[0] !== 'Terrain' || App.tank.bank), state.tank, id => { state.tank = id; fill(); }); show(pane); UI.tab = state.tank; UI.render(); }
   else if (m === 'fish' || m === 'decor') { const tab = m === 'fish' ? 'Fish' : 'Decor'; titleEl.textContent = m === 'fish' ? 'Fish' : 'Decor'; subEl.textContent = m === 'fish' ? (App.sim.agents.length + App.schools.count()) + ' in the tank' : App.scene.decor.length + ' placed';
     chipRow(SUB[tab].map(s => [s[0], s[1]]), state.sub[tab], id => { state.sub[tab] = id; fill(); }); show(pane); UI.tab = tab; UI.render(); }
   else if (m === 'sel') { show(rins); selPage(); }
@@ -142,8 +182,10 @@ function buildIndex() {
   for (const [tab, label] of [...TANK, ['Fish', 'Fish'], ['Decor', 'Decor']]) {
     try { UI.tab = tab; UI.render.raw(); } catch (e) { continue; }
     const seen = new Set(); let card = '';
+    prune(pane);
     for (const g of splitCards(pane)) { card = g.title || card; for (const n of g.nodes) for (const e of [n, ...n.querySelectorAll('label,button')]) { if (!e.matches('label,button') || e.classList.contains('pm')) continue; const t = e.textContent.replace(/\s+/g, ' ').trim(); if (t.length < 3 || t.length > 80 || seen.has(t)) continue; seen.add(t); index.push({ tab, label, card, text: t }); } }
   }
+  for (const [tab, label, text, card] of [['Gravel', 'Gravel', 'Gravel for the whole tank', ''], ['Gravel', 'Gravel', 'Hills and slopes', ''], ['Scene', 'Background', 'Background blur', ''], ['Scene', 'Background', 'Darken background', ''], ['Scene', 'Background', 'Room', ''], ['Scene', 'Background', 'Back glass', '']]) index.push({ tab, label, text, card });
   UI.tab = keep; return index;
 }
 function goSetting(e) {
@@ -168,7 +210,7 @@ function morePaint() {
   const test = $('#evtest');
   morePage.replaceChildren(
     sec('Camera', act('Whole tank', () => App.camPreset('front')), act('Angled', () => App.camPreset('q')), act('From top', () => App.camPreset('top')), act('Low', () => App.camPreset('low')), act('Side', () => App.camPreset('side')), act('Fish-eye', () => clickTop('bfpv')), act('Auto-orbit', () => V8.tap('t')), act('Follow angle', () => V8.tap('c')), act('See through plants', () => V8.tap('v'))),
-    sec('Things to do', act('Surprise me', () => clickTop('bsur')), act('Trigger event', () => clickTop('bev')), act('Drive a fish', () => clickTop('bdrive')), act('Random fish', () => clickTop('brf')), act('Random prop', () => clickTop('brp')), act('New plants', () => clickTop('bnp')), act('New decor', () => clickTop('bnd')), act('Move keys', () => V8.pad(true)), act('Event tester', () => { if (test) test.classList.toggle('open'); })),
+    sec('Things to do', act('Surprise me', () => clickTop('bsur')), act('Different decor, same tank', shuffle('fish')), act('Different fish, same tank', shuffle('decor')), act('Trigger event', () => clickTop('bev')), act('Drive a fish', () => clickTop('bdrive')), act('Random fish', () => clickTop('brf')), act('Random prop', () => clickTop('brp')), act('New plants', () => clickTop('bnp')), act('New decor', () => clickTop('bnd')), act('Move keys', () => V8.pad(true)), act('Event tester', () => { if (test) test.classList.toggle('open'); })),
     sec('Screen', act('Screensaver', () => topBtn(/Screensaver/)), act('Hide menus', () => document.body.classList.add('hide-ui')), act('Hide everything', () => document.body.classList.add('zen')), act('Fullscreen', () => clickTop('bfs')), act('All shortcuts', () => V8.tap('?', true)), act('Save & load', () => { state.tank = 'Files'; open('tank', 'full'); }, true)),
     h('section', { class: 'ux-card' }, h('div', { class: 'ux-h ux-static' }, 'Picture and speed'), h('div', { class: 'ux-b' }, h('div', { class: 'row s' }, h('label', {}, 'Sharpness'), q), h('div', { class: 'row s' }, h('label', {}, 'Effects'), mode), h('div', { class: 'note' }, 'If a big tank stutters, choose Smooth.'))),
     h('div', { class: 'note' }, 'Drag to look around. Pinch to zoom. Tap a fish or plant to edit it. Double-tap the water to feed. Tap the name of a slider to set its own limits.'));
@@ -359,7 +401,11 @@ V8.ux = function () {
   const render = function () {
     if (!state.mode || state.mode === 'sel' || state.mode === 'more' || state.mode === 'search') return;
     const want = state.mode === 'tank' ? state.tank : state.mode === 'fish' ? 'Fish' : 'Decor'; if (UI.tab !== want) UI.tab = want;
-    const top = body.scrollTop; inner(); cardify(pane, want, SUB[want]); body.scrollTop = top;
+    const top = body.scrollTop;
+    if (want === 'Gravel' || (want === 'Decor' && state.sub.Decor === 'gravel')) pane.replaceChildren(...gravelPage());
+    else if (want === 'Scene') pane.replaceChildren(...backPage());
+    else { inner(); cardify(pane, want, SUB[want]); if ((want === 'Fish' || want === 'Decor') && state.sub[want] === 'mine') pane.prepend(shuffleCard(want)); }
+    body.scrollTop = top;
   };
   render.raw = inner; UI.render = render;
   const late = new MutationObserver(() => { if (state.mode !== 'tank' && state.mode !== 'fish' && state.mode !== 'decor') return; if (![...pane.children].some(c => !c.classList.contains('ux-card'))) return; const top = body.scrollTop; cardify(pane, UI.tab, SUB[UI.tab]); body.scrollTop = top; });
@@ -397,6 +443,9 @@ const bi = V8.init.bind(V8); V8.init = function () { bi(); try { this.ux(); } ca
 
 /* ------------------------------------------------------------------ look */
 const CSS = `
+.ux-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+.ux .ux-tile{display:flex;flex-direction:column;align-items:stretch;gap:5px;padding:5px;min-height:0;text-align:center}
+.ux-tile img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;display:block}.ux-tile span{font-size:11.5px;line-height:1.2;min-height:28px;display:flex;align-items:center;justify-content:center}
 body.ux{--acc:#6fe7c8;--tx:#eaf6f5;--mut:#9ebcc0;--ln:rgba(160,230,220,.16);--glass:rgba(7,22,29,.94);--card:#102b34;--dockh:64px;font-size:14px;-webkit-tap-highlight-color:transparent;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
 .ux #cv{touch-action:none}
 .ux .p{backdrop-filter:none;-webkit-backdrop-filter:none}

@@ -147,7 +147,7 @@ class Scene {
     for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { let x = -t.A + i / nx * t.w, z = -t.B + j / nz * t.d, y = t.groundY(x, z); const w = t.rawWall(x, z, y, o); if (w.d > -.2) { x -= o.nx * (w.d + .2); z -= o.nz * (w.d + .2); y = t.groundY(x, z); } P.push(x, y, z); UV.push(x / 30, z / 30); }
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1; I.push(a, c, b, b, c, d); }
     const fg = new T3.BufferGeometry(); fg.setAttribute('position', new T3.Float32BufferAttribute(P, 3)); fg.setAttribute('uv', new T3.Float32BufferAttribute(UV, 2)); fg.setIndex(I); fg.computeVertexNormals();
-    const mkTex = sub => canvasTex(512, 512, (x, W, H) => { x.fillStyle = `rgb(${sub.b})`; x.fillRect(0, 0, W, H); const n = 5200; for (let i = 0; i < n; i++) { const c = sub.c[(Math.random() * sub.c.length) | 0], r = rr(sub.r[0], sub.r[1]) * .9 + .6, px = Math.random() * W, py = Math.random() * H; x.fillStyle = `rgb(${c[0] + rr(-10, 10) | 0},${c[1] + rr(-10, 10) | 0},${c[2] + rr(-10, 10) | 0})`; x.beginPath(); x.ellipse(px, py, r, r * rr(.7, 1), Math.random() * 3, 0, TAU); x.fill(); x.strokeStyle = 'rgba(0,0,0,.28)'; x.lineWidth = .7; x.stroke(); } }, 1);
+    const mkTex = sub => canvasTex(512, 512, (x, W, H) => A.drawSub(x, W, H, sub, 5200), 1);
     const tex = mkTex(sub), wsub = t.bank && S.wallSub && S.wallSub !== 'same' && A.SUBS[S.wallSub], tex2 = wsub ? mkTex(wsub) : null;
     // skirt: closes the gap between the sand surface and the glass bottom
     { const SP = [], SU = [], SI = [], ol = t.outline(t.fp === 'ellipse' ? 120 : 8), pts = [];
@@ -237,6 +237,7 @@ class Scene {
     f.visible = true; this.ctl.maxDistance = 900; this.dayMats = [];
     if (A.buildRoom(S.room, this, G, t, S)) { f.visible = false; }
     if (!this.stage) f.scale.setScalar(big); this.ctl.maxDistance = this.immersive() ? Math.max(400, Math.min(t.A, t.B) * 2.2) : Math.max(this.ctl.maxDistance, span * 3); this.cam.far = Math.max(8000, span * 8 * 1.0); this.cam.updateProjectionMatrix();
+    this.splitLayers();
   }
   /* ------------------------------------------------------------- look: lights, fog, rays, particles ------------------------------------------------------------- */
   look() {
@@ -371,11 +372,49 @@ class Scene {
     if (this.followFn) this.followFn(dt);
     this.ctl.maxPolarAngle = this.immersive() || this.followFn ? Math.PI * .97 : this.polarNormal; this.ctl.update(); this.limitCam(); const rd = this.rd, P = this.perf, on = this.rays && this.rays.visible && P.rayN > 0;
     this.shF++; if (this.shDirty || (P.sh && this.shF % (innerWidth < 900 ? Math.max(3, P.sh) : P.sh) === 0)) { rd.shadowMap.needsUpdate = true; this.shDirty = false; }
-    rd.render(this.sc, this.cam);
+    this.drawScene(rd);
     if (on) {
       const db = rd.getDrawingBufferSize(this._dbs || (this._dbs = new T3.Vector2())), w = Math.max(2, Math.round(db.x * this.rayScale)), h = Math.max(2, Math.round(db.y * this.rayScale)); if (this.rayRT.width !== w || this.rayRT.height !== h) this.rayRT.setSize(w, h); this.compMat.uniforms.uTx.value.set(1 / w, 1 / h);
       const ac = rd.autoClear; rd.setRenderTarget(this.rayRT); rd.setClearColor(0x000000, 1); rd.autoClear = true; rd.render(this.raySc, this.cam); rd.setRenderTarget(null); rd.autoClear = false; rd.render(this.compSc, this.compCam); rd.autoClear = ac;
     }
+  }
+  /* ------------------------------------------------------------- the picture, with an optional soft background */
+  /** the room is layer 1, everything in and under the tank stays on layer 0; lamps light both */
+  splitLayers() {
+    this.envG.traverse(o => { if (o.isMesh || o.isPoints || o.isSprite || o.isLine) o.layers.set(1); });
+    this.sc.traverse(o => { if (o.isLight) o.layers.enableAll(); });
+  }
+  drawScene(rd) {
+    const S = this.S, cam = this.cam, blur = S ? clamp(S.bgBlur || 0, 0, 1) : 0, dim = S ? clamp(S.bgDim || 0, 0, .9) : 0;
+    if (!S || (blur < .01 && dim < .01) || this.immersive()) { cam.layers.enableAll(); rd.render(this.sc, cam); return; }
+    const P = this.bgP || (this.bgP = this.makeBg()), db = rd.getDrawingBufferSize(P.size), k = blur < .01 ? 1 : blur < .3 ? .5 : blur < .65 ? .33 : .25;
+    const w = Math.max(4, Math.round(db.x * k)), h = Math.max(4, Math.round(db.y * k)); if (P.a.width !== w || P.a.height !== h) { P.a.setSize(w, h); P.b.setSize(w, h); }
+    const sm = rd.shadowMap.needsUpdate, ac = rd.autoClear, bg = this.sc.background;
+    /* 1: the room on its own, into a small picture */
+    rd.shadowMap.needsUpdate = false; cam.layers.set(1); rd.setRenderTarget(P.a); rd.autoClear = true; rd.render(this.sc, cam);
+    if (blur >= .01) {
+      const passes = 1 + Math.round(blur * 2), spread = (.6 + blur * 3.2) * (h / 700) / Math.max(k, .25);
+      P.quad.material = P.blur;
+      for (let i = 0; i < passes; i++) {
+        const r = spread * (1 + i * .9);
+        P.blur.uniforms.t.value = P.a.texture; P.blur.uniforms.d.value.set(r / w, 0); rd.setRenderTarget(P.b); rd.render(P.scene, P.cam);
+        P.blur.uniforms.t.value = P.b.texture; P.blur.uniforms.d.value.set(0, r / h); rd.setRenderTarget(P.a); rd.render(P.scene, P.cam);
+      }
+    }
+    P.quad.material = P.out; P.out.uniforms.t.value = P.a.texture; P.out.uniforms.k.value = 1 - dim; rd.setRenderTarget(null); rd.render(P.scene, P.cam);
+    /* 2: the tank, sharp, on top of it */
+    rd.shadowMap.needsUpdate = sm; cam.layers.set(0); this.sc.background = null; rd.autoClear = false; rd.clearDepth(); rd.render(this.sc, cam);
+    this.sc.background = bg; rd.autoClear = ac; cam.layers.enableAll();
+  }
+  makeBg() {
+    const rt = () => new T3.WebGLRenderTarget(4, 4, { type: T3.HalfFloatType, minFilter: T3.LinearFilter, magFilter: T3.LinearFilter, depthBuffer: true, stencilBuffer: false });
+    const vs = 'varying vec2 vU;void main(){vU=uv;gl_Position=vec4(position.xy,0.,1.);}';
+    const blur = new T3.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { t: { value: null }, d: { value: new T3.Vector2() } }, vertexShader: vs,
+      fragmentShader: 'varying vec2 vU;uniform sampler2D t;uniform vec2 d;void main(){vec3 c=texture2D(t,vU).rgb*.227;c+=(texture2D(t,vU+d*1.385).rgb+texture2D(t,vU-d*1.385).rgb)*.316;c+=(texture2D(t,vU+d*3.231).rgb+texture2D(t,vU-d*3.231).rgb)*.0703;gl_FragColor=vec4(c,1.);}' });
+    const out = new T3.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: null }, k: { value: 1 } }, vertexShader: vs,
+      fragmentShader: 'varying vec2 vU;uniform sampler2D t;uniform float k;void main(){gl_FragColor=vec4(texture2D(t,vU).rgb*k,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' });
+    const scene = new T3.Scene(), quad = new T3.Mesh(new T3.PlaneGeometry(2, 2), blur); quad.frustumCulled = false; scene.add(quad);
+    return { a: rt(), b: rt(), blur, out, quad, scene, cam: new T3.OrthographicCamera(-1, 1, 1, -1, 0, 1), size: new T3.Vector2() };
   }
   /** open habitats (no frame/stand/room) with the walled-stage option: camera lives inside the water volume */
   immersive() { const S = this.S; return !!(this.tank && this.tank.bank); }

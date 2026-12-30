@@ -148,7 +148,7 @@ V8.v18 = function () {
   const rn = App.rigNext && App.rigNext.bind(App); if (rn) App.rigNext = function (d) { if (self.pilot) return; return rn(d); };
   const of = App.frame.bind(App); App.frame = function (dt) { of(dt); try { self.stuckTick(dt); } catch (e) { A.fail(e); } };
   const ft = this.fishTab.bind(this); this.fishTab = function (P) { ft(P); const chk = (k, t, on) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: S[k] !== false && (k !== 'uiBlur' || S[k]), onchange: e => { S[k] = e.target.checked; if (on) on(); App.dirty(); } }), ' ' + t);
-    P.append(h('h3', {}, 'Camera & speed'), chk('cinema', 'Cinematic camera: zoom out to show both fish in hunts, races, courting and tailing', null), chk('uiBlur', 'Frosted-glass blur on panels (looks nicer, costs FPS)', () => document.body.classList.toggle('glass', !!S.uiBlur)),
+    P.append(h('h3', {}, 'Event camera'), chk('cinema', 'Film eating shots and bait balls from the side', null), chk('uiBlur', 'Frosted-glass blur on panels (looks nicer, costs FPS)', () => document.body.classList.toggle('glass', !!S.uiBlur)),
       h('div', { class: 'note' }, 'Drive mode (U): W/S swim · A/D turn · Q/E nose up / down · Shift boost · Space barrel roll · F bite · Z camera angle · X camera distance. Every other key is disabled while driving.')); };
 };
 })();

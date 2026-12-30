@@ -143,7 +143,22 @@ V8.rig20 = function () {
   followCam(dt, a); shotCam(dt);
   if (S.cam === 'follow' && S.rig.mode === 'orbit' && !C.shot && C.g >= 1) return;
   cam.position.copy(tmp.pos); cam.lookAt(tmp.look); ctl.target.copy(tmp.look); App.rigLook && App.rigLook.copy(tmp.look);
+  clearView(dt, a, tmp.pos);
 };
+/* fish shy away from the lens: whoever swims between the camera and the followed fish drifts aside */
+function clearView(dt, a, C0) {
+  if (C.shot || !dt) return;
+  const dx = a.x - C0.x, dy = a.y - C0.y, dz = a.z - C0.z, L2 = dx * dx + dy * dy + dz * dz; if (L2 < 1) return;
+  for (const b of A.App.sim.agents) {
+    if (b === a || b.dead || b.kind !== 'swimmer' || b.xScr || b.xHunt || b.xGulp) continue;
+    const k = ((b.x - C0.x) * dx + (b.y - C0.y) * dy + (b.z - C0.z) * dz) / L2; if (k < -.15 || k > .82) continue;
+    let px = b.x - (C0.x + dx * k), py = b.y - (C0.y + dy * k), pz = b.z - (C0.z + dz * k), d = Math.hypot(px, py, pz), room = b.len * .75 + a.len * .25;
+    if (d >= room) continue;
+    if (d < .5) { px = -dz; py = 0; pz = dx; d = Math.hypot(px, pz) || 1; }
+    const push = Math.min(room - d, b.len * .9 * dt * (.35 + (room - d) / room));
+    b.x += px / d * push; b.y += py / d * push * .6; b.z += pz / d * push; A.App.tank.clampPoint(b, b.len * .3, b.len * .25);
+  }
+}
 
 /* ------------------------------------------------------------------ barrel roll on command */
 V8.doRoll = function (a, turns) {
@@ -245,6 +260,9 @@ V8.v20 = function () {
   const App = A.App, S = App.S, sc = App.scene, sim = App.sim, self = this;
   const calm = () => { if (S.v20) return; S.v20 = 1; S.moodSpeed = false; S.blood = false; if (S.rig) { S.rig.auto = false; S.rig.decor = false; } App.dirty(); };
   calm(); App.on('settings', calm);
+  /* features whose settings are gone: the moss cones on rocks, shells stuck to fish, old backdrop variants, auto day cycle */
+  const tidy = () => { if (S.v21) return; S.v21 = 1; S.moss = false; S.hitch = false; S.hdBackdrop = 'scene'; S.todAuto = false; App.dirty(); };
+  tidy(); App.on('settings', tidy);
 
   /* one camera: nothing else moves it while following */
   App.rigStep = function () { if (self.pilot) { try { self.pilotCam(clamp(nowS() - C.t, 0, .1)); C.t = nowS(); C.fresh = true; C.id = 0; } catch (e) { A.fail(e); } return; } try { self.rig20(); } catch (e) { A.fail(e); } };
