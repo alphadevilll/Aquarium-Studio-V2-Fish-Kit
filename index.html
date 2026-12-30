@@ -31,9 +31,9 @@
     T.sRGBEncoding = T.SRGBColorSpace;
     Object.defineProperty(T.Texture.prototype, 'encoding', { configurable: true, get() { return this.colorSpace; }, set(v) { this.colorSpace = v; } });
     Object.defineProperty(T.WebGLRenderer.prototype, 'outputEncoding', { configurable: true, get() { return this.outputColorSpace; }, set(v) { this.outputColorSpace = v; } });
-    const files = ['data','tank','sim','proc','scene','features','env3d','schools','lib','main','ui','v8','v9','v10','v11','v12','mobile','v14','v15','v16','v17','v18','v19','fishkit-adapter','asset-manager'];
+    const files = ['data','tank','sim','proc','scene','features','env3d','schools','lib','hd-geo','hd','lounge','main','ui','v8','v9','v10','v11','v12','mobile','v14','v15','v16','v17','v18','v19','v20','fishkit-adapter','asset-manager','studio','ux'];
     const add = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('Could not load ' + src)); document.head.appendChild(s); });
-    for (const f of files) await add('js/' + f + '.js?v=3');
+    for (const f of files) await add('js/' + f + '.js?v=4');
     window.AQFishKit = await import('./fish-kit.js');
     await AQ.App.boot(); AQ.UI.init(); AQ.V8 && AQ.V8.init();
     const l = document.getElementById('load'); l.style.opacity = 0; setTimeout(() => l.remove(), 600);

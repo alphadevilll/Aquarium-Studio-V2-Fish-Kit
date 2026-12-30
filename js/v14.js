@@ -169,7 +169,7 @@ const CSS = `
 `;
 V8.settingsUI = function () {
   const App = A.App, UI = A.UI, L = $('#L'), pane = $('#pane'), tabs = L.querySelector('#tabs'), self = this; const st = h('style', {}); st.textContent = CSS; document.head.append(st);
-  const GR = [['Tank', '🐠', ['Tank', 'Water', 'Scene', 'Terrain']], ['Decor', '🌿', ['Decor']], ['Fish', '🐟', ['Fish', 'Habitats']], ['Camera', '🎥', ['Camera']], ['Files', '💾', ['Files']]];
+  const GR = [['Tank', '🐠', ['Tank', 'Visuals', 'Water', 'Scene', 'Terrain']], ['Decor', '🌿', ['Decor']], ['Fish', '🐟', ['Fish', 'Habitats']], ['Camera', '🎥', ['Camera']], ['Files', '💾', ['Files']]];
   const names = () => [...tabs.querySelectorAll('button')].map(b => b.textContent.trim()), groupOf = n => GR.find(g => g[2].includes(n));
   const nav = h('div', { id: 'mnav' }), chips = h('div', { id: 'mchips' }), res = h('div', { id: 'msr' });
   const go = n => { UI.tab = n; UI.render(); };

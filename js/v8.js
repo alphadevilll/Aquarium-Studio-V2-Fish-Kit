@@ -47,10 +47,10 @@ const V8 = A.V8 = {
   seeThrough(dt, ag) {
     const App = A.App, sc = App.scene, cam = sc.cam; this._rc = this._rc || new THREE.Raycaster(); this._acc = (this._acc || 0) + dt; this.fade = this.fade || new Map();
     if (this._acc > .2) {
-      this._acc = 0; const rc = this._rc, from = cam.position, L = ag.len, pts = [[0, 0, 0], [.3, 0, 0], [-.3, 0, 0], [0, .25, 0], [0, -.2, 0]], cnt = new Map();
-      const cand = sc.decor.filter(d => d.sway !== undefined && d.mats.length); const objs = cand.map(d => d.obj);
-      const up = new THREE.Vector3(0, 1, 0), dir0 = new THREE.Vector3(ag.x, ag.y, ag.z).sub(from), side = new THREE.Vector3().crossVectors(dir0, up).normalize();
-      for (const p of pts) { const to = new THREE.Vector3(ag.x, ag.y, ag.z).addScaledVector(side, p[0] * L).addScaledVector(up, p[1] * L), dir = to.clone().sub(from), dist = dir.length(); rc.set(from, dir.normalize()); rc.far = Math.max(0, dist - L * .3); const hits = rc.intersectObjects(objs, true), seen = new Set(); for (const hh of hits) { let o = hh.object; while (o && !o.userData.rec) o = o.parent; if (o && !seen.has(o.userData.rec)) { seen.add(o.userData.rec); cnt.set(o.userData.rec, (cnt.get(o.userData.rec) || 0) + 1); } } }
+      this._acc = 0; const from = cam.position, L = ag.len, cnt = new Map(), dx = ag.x - from.x, dy = ag.y - from.y, dz = ag.z - from.z, len2 = dx * dx + dz * dz || 1, stop = 1 - L * .5 / (Math.sqrt(len2) || 1);
+      for (const rec of sc.decor) { if (rec.sway === undefined || !rec.mats.length) continue; const o = rec.obj.position, s = rec.se || rec.it.s || 1, t = ((o.x - from.x) * dx + (o.z - from.z) * dz) / len2;
+        if (t <= 0 || t >= stop) continue; const y = from.y + dy * t; if (y < o.y - L * .3 || y > o.y + rec.h * s + L * .3) continue;
+        if (Math.hypot(from.x + dx * t - o.x, from.z + dz * t - o.z) < (rec.r || 4) * s * .75 + L * .25) cnt.set(rec, 3); }
       for (const [rec, n] of cnt) if (n >= 3 && !this.fade.has(rec)) this.fade.set(rec, { v: 1, goal: .12 });
       for (const [rec, f] of this.fade) f.goal = cnt.get(rec) >= 3 ? .12 : 1;
     }

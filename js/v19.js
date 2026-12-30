@@ -61,7 +61,7 @@ V8.camInput = function () {
 V8.partners = function (a) {
   const App = A.App, ag = App.sim.agents, nm = a.xScr && a.xScr.name, out = []; if (!nm) return out;
   const add = o => { if (o && !o.dead) out.push(o); };
-  if (nm === 'belly' || nm === 'trail') { let b = a.xSafe && a.xSafe.len ? a.xSafe : null; if (!b) { let bd = 1e9; for (const o of ag) { if (o === a || o.dead || o.kind !== 'swimmer' || o.len < a.len * 1.5) continue; const d = d3(o, a); if (d < bd) { bd = d; b = o; } } } if (b && !b.dead && d3(a, b) < Math.max(b.len * 4.5, a.len * 9, 50)) add(b); }
+  if (nm === 'belly' || nm === 'trail') { let b = a.xSafe && a.xSafe.len ? a.xSafe : null; if (!b) { let bd = 1e9; for (const o of ag) { if (o === a || o.dead || o.kind !== 'swimmer' || o.len < a.len * 1.3) continue; const d = d3(o, a); if (d < bd) { bd = d; b = o; } } } if (b && !b.dead && d3(a, b) < Math.max(b.len * 4.5, a.len * 9, 50)) add(b); }
   else if (nm === 'loop-fish') { let b = null, bd = 1e9; for (const o of ag) { if (o === a || o.dead || o.kind !== 'swimmer') continue; const d = d3(o, a); if (d < bd) { bd = d; b = o; } } if (b && bd < Math.max(b.len * 4, a.len * 6, 40)) add(b); }
   return out;
 };
@@ -71,13 +71,13 @@ V8.partners = function (a) {
 
 /* ------------------------------------------------------------------ 3. events */
 const H = () => V8._h, E = V8.EVENTS; V8.q19_dbg = {};
-const runLen = (T, x, z, y, ang, pad) => { let r = 0; for (; r < 1800; r += 5) { if (T.wall(x + Math.sin(ang) * r, z + Math.cos(ang) * r, y).d > -pad) break; } return r; };
+const runLen = (T, x, z, y, ang, pad) => { let r = 0, inside = false; const d0 = T.wall(x, z, y).d; for (; r < 1800; r += 5) { const d = T.wall(x + Math.sin(ang) * r, z + Math.cos(ang) * r, y).d; if (d <= -pad) inside = true; else if (inside || d > Math.min(-1, d0 + 1)) break; } return r; };
 E.race = { label: 'Race!', big: true, ok: (a, c) => c.fish.some(f => f !== a && f.len > a.len * .5 && f.len < a.len * 2 && !f.xHunt && !f.xPilot), run(a, c) {
   const App = A.App, T = App.tank, h = H(), aim = h.aim, bigS = h.bigS;
   const cand = c.fish.filter(f => f !== a && !f.xHunt && !f.xGulp && !f.xPilot && f.len > a.len * .5 && f.len < a.len * 2).sort((x, y) => (x.key === a.key ? 0 : 1) - (y.key === a.key ? 0 : 1) || Math.abs(x.len - a.len) - Math.abs(y.len - a.len)); const b = cand[0]; if (!b) return null;
-  const pad = a.len * 1.6 + 4; let need = Math.max(80, a.len * 14), best = null;
-  for (let k = -4; k <= 4; k++) { const ang = a.yaw + k * Math.PI / 4, r = runLen(T, a.x, a.z, a.y, ang, pad), sc = Math.min(r, need) - Math.abs(k) * 28; if (!best || sc > best.sc) best = { ang, r, sc }; }
-  V8.q19_dbg = { r: best.r, len: a.len, pos: [a.x, a.y, a.z], A: T.A, B: T.B }; if (best.r < 75) return null; need = Math.min(need, Math.max(45, best.r * .8));
+  const pad = a.len * .7 + 3; let need = Math.max(80, a.len * 14), best = null;
+  for (let k = -4; k <= 4; k++) { const ang = a.yaw + k * Math.PI / 4, r = runLen(T, a.x, a.z, a.y, ang, pad), sc = (r >= Math.max(24, a.len * 2.4) ? 1000 : 0) + Math.min(r, need) - Math.abs(k) * 8; if (!best || sc > best.sc) best = { ang, r, sc }; }
+  V8.q19_dbg = { r: best.r, len: a.len, pos: [a.x, a.y, a.z], A: T.A, B: T.B }; if (best.r < Math.max(24, a.len * 2.4)) return null; need = Math.min(need, Math.max(28, best.r * .8));
   const R = { ph: 'turn', k: 0, ang: best.ang, win: null, side: 1, t: 0, y: clamp(a.y, T.groundY(a.x, a.z) + a.len * 2 + 4, T.waterY - a.len * 2 - 4) };
   const lane = (a.len + b.len) * .55 + 5, E0 = {}; let opp = false;
   const spawn = () => { /* opponent appears off-screen to one side and swims in */
@@ -193,7 +193,7 @@ V8.testPanel = function () {
   /* add a fish from the library of roughly the wanted size (relative to the subject) and park it just out of sight */
   const spawn = (a, want) => { const L = App.lib.items.filter(i => i.cat === 'fish'); if (!L.length) return null; const sc = App.S.fishScale || 1, cands = L.map(i => ({ i, len: i.prof.len * sc })).filter(o => want(o.len)).sort((x, y) => Math.abs(x.len - a.len * (want.t || 1)) - Math.abs(y.len - a.len * (want.t || 1))); const c = cands[0]; if (!c) return null; const before = new Set(App.sim.agents); App.addStock(c.i.id, 1); const f = App.sim.agents.find(x => !before.has(x)); if (f) { this.fetch(a, f) || this.fetch(a, f); f.x = f.x; } return f; };
   const need = {
-    prey: a => { if (!App.sim.agents.some(f => f !== a && !f.dead && f.len >= a.len * 1.5)) { const w = l => l >= a.len * 1.8; w.t = 2.4; spawn(a, w) || App.toast('No bigger fish in the library to spawn'); } },
+    prey: a => { if (!App.sim.agents.some(f => f !== a && !f.dead && f.len >= a.len * 1.3)) { const w = l => l >= a.len * 1.8; w.t = 2.4; spawn(a, w) || App.toast('No bigger fish in the library to spawn'); } },
     hungry: a => { if (!(V8.nearestPrey(a, .8) || V8.anyPrey(a, .8))) { const w = l => l <= a.len * .6 && l > a.len * .15; w.t = .35; spawn(a, w) || App.toast('No smaller fish in the library to spawn'); } },
     belly: a => need.prey(a), trail: a => { if (App.sim.agents.filter(f => !f.dead && f.kind === 'swimmer').length < 2) spawn(a, l => l > 0); },
     race: a => { if (!App.sim.agents.some(f => f !== a && !f.dead && f.len > a.len * .5 && f.len < a.len * 2)) { const w = l => l > a.len * .6 && l < a.len * 1.6; w.t = 1; spawn(a, w); } }, mating: a => { if (!App.sim.agents.some(f => f !== a && f.key === a.key && !f.dead)) App.addStock(a.key, 1); } };

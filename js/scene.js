@@ -23,7 +23,7 @@ const DETF = [null,
  'float st=fbm3(vec3(vO.x*1.4,vO.y*.07,vO.z*1.4));float vein=abs(sin(vO.x*2.2+vO.z*2.2+st*3.))*.5;H=st*.9+vein*.3;diffuseColor.rgb*=.72+.6*st;diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.1,1.08,.8),smoothstep(.55,.9,fbm3(vO*.1+5.)));diffuseColor.rgb*=1.-.25*vein;diffuseColor.rgb=pow(diffuseColor.rgb,vec3(1.18));rgh=.5;sss=.25;',
  'float gr=fbm3(vec3(vO.x*.5,vO.y*.06,vO.z*.5)*vec3(3.,1.,3.));float rid=sin(gr*10.+vO.y*.25)*.5+.5;H=gr*1.1+rid*.25+fbm3(vO*.9)*.1;diffuseColor.rgb*=.6+.8*gr;diffuseColor.rgb*=1.-.3*rid;float up=smoothstep(.6,.95,vON.y);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.08,.24,.06)*(.7+fbm3(vO*.6)),up*smoothstep(.4,.65,fbm3(vO*.2))*.7);rgh=.85;'];
 function detFrag(k) { return '{float H=0.,rgh=.8,sss=0.;float lod=1.-smoothstep(200.,520.,length(vViewPosition));if(uDet>.5&&lod>.002){vec3 d0=diffuseColor.rgb;' + DETF[k] + 'diffuseColor.rgb=mix(d0,diffuseColor.rgb,lod);H*=lod;rgh=mix(.8,rgh,lod);sss*=lod;}detH=H;detR=rgh;detS=sss;}'; }
-function patch(m, sw, wag, det) {
+function patch(m, sw, wag, det, trans) {
   const nm = m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.isMeshPhongMaterial;
   const uu = {}; if (sw) { uu.uH = { value: sw[0] }; uu.uA = { value: sw[1] }; uu.uDr = { value: 0 }; } if (wag) { uu.uL = { value: 1 }; uu.uW = { value: .05 }; uu.uPh = { value: 0 }; uu.uDir = { value: 1 }; }
   m.userData.u = uu; m.userData.a0 = sw ? sw[1] : 0;
@@ -39,7 +39,9 @@ function patch(m, sw, wag, det) {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=clamp(detR,.2,1.);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{vec3 sp=-vViewPosition;vec3 sx=dFdx(sp),sy=dFdy(sp);vec3 r1=cross(sy,normal),r2=cross(normal,sx);float fd=dot(sx,r1);vec2 dh=clamp(vec2(dFdx(detH),dFdy(detH)),vec2(-.35),vec2(.35));normal=normalize(abs(fd)*normal-sign(fd)*(dh.x*r1+dh.y*r2)*(1.-smoothstep(30.,240.,length(vViewPosition)))*' + (det === 2 ? '.75' : '.45') + ');}')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{float fr=pow(1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.),2.);totalEmissiveRadiance+=diffuseColor.rgb*detS*(.02+.2*fr);}');
+    if (A.hdShader) A.hdShader(s, nm, trans, det);
   };
+  m.onBeforeCompile.aqPatched = true;
   m.customProgramCacheKey = () => 'aq' + (sw ? 1 : 0) + (wag ? 1 : 0) + (nm ? 1 : 0) + 'd' + (det || 0);
   return m;
 }
@@ -67,7 +69,7 @@ const RAYF = 'varying vec3 vWp;uniform vec3 uMin,uMax,uSun,uC,uWc;uniform float 
 + 'float cs=dot(uSun,-rd),g=uG,hg=(1.-g*g)/pow(max(1.+g*g-2.*g*cs,.02),1.5)*.0796,ph=.35+hg*5.;vec3 acc=vec3(0.);'
 + 'for(int i=0;i<40;i++){if(float(i)>=uN)break;vec3 p=ro+rd*(tn+(float(i)+j)*dt);float e=mask(p);'
 + 'float s=max((uMax.y-p.y)/max(-uSun.y,.05),0.);vec2 q=p.xz+uSun.xz*s;acc+=(uC*pat(q)+uWc*.12)*exp(-s*uK)*e;}'
-+ 'float L=tf-tn,cap=max(uMax.y*1.2,30.);gl_FragColor=vec4(acc*dt*uHz*uI*ph*.035/(1.+max(0.,L-cap)/cap*.9),1.);}';
++ 'float L=tf-tn;vec3 c=acc*(60.*(1.-exp(-L/60.))/uN)*uHz*uI*ph*.035;float m=max(c.r,max(c.g,c.b));if(m>.001)c*=.32*(1.-exp(-(m*m/(m+.06)*1.45)/.32))/m;gl_FragColor=vec4(c,1.);}';
 
 /* ---------- little helpers ---------- */
 function canvasTex(w, h, draw, repeat) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new T3.CanvasTexture(c); t.encoding = T3.sRGBEncoding; t.anisotropy = 8; if (repeat) t.wrapS = t.wrapT = T3.RepeatWrapping; return t; }
@@ -92,7 +94,7 @@ A.STANDC = STANDC;
 
 class Scene {
   constructor(canvas) {
-    const rd = this.rd = new T3.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+    const rd = this.rd = new T3.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
     rd.setPixelRatio(Math.min(devicePixelRatio, 2)); rd.outputEncoding = T3.sRGBEncoding; rd.toneMapping = T3.ACESFilmicToneMapping; rd.shadowMap.enabled = true; rd.shadowMap.type = T3.PCFSoftShadowMap;
     this.raySc = new T3.Scene(); this.rayRT = new T3.WebGLRenderTarget(4, 4, { minFilter: T3.LinearFilter, magFilter: T3.LinearFilter, format: T3.RGBAFormat, depthBuffer: false, stencilBuffer: false });
     this.compSc = new T3.Scene(); this.compCam = new T3.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.compMat = new T3.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, blending: T3.AdditiveBlending, uniforms: { tM: { value: this.rayRT.texture }, uTx: { value: new T3.Vector2(1 / 640, 1 / 360) } }, vertexShader: 'varying vec2 vU;void main(){vU=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'varying vec2 vU;uniform sampler2D tM;uniform vec2 uTx;void main(){vec2 o=uTx*.9;vec3 c=texture2D(tM,vU).rgb*.36+(texture2D(tM,vU+vec2(o.x,o.y)).rgb+texture2D(tM,vU+vec2(-o.x,o.y)).rgb+texture2D(tM,vU+vec2(o.x,-o.y)).rgb+texture2D(tM,vU+vec2(-o.x,-o.y)).rgb)*.16;gl_FragColor=vec4(c,1.);}' });
@@ -155,11 +157,11 @@ class Scene {
       this.skirtGeo = new T3.BufferGeometry(); this.skirtGeo.setAttribute('position', new T3.Float32BufferAttribute(SP, 3)); this.skirtGeo.setAttribute('uv', new T3.Float32BufferAttribute(SU, 2)); this.skirtGeo.setIndex(SI); this.skirtGeo.computeVertexNormals(); }
     const fm = patch(new T3.MeshStandardMaterial({ map: tex, bumpMap: tex, bumpScale: 3, roughness: .96, color: SKIN(S.subColor) })); if (t.bank) { fm.bumpMap = null; const ob = fm.onBeforeCompile; fm.onBeforeCompile = (sh, r) => { ob.call(fm, sh, r); if (tex2) sh.uniforms.map2 = { value: tex2 };
       sh.vertexShader = 'varying vec3 vTWP;varying vec3 vTWN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvTWP=(modelMatrix*vec4(transformed,1.)).xyz;vTWN=normalize(mat3(modelMatrix)*objectNormal);');
-      sh.fragmentShader = 'varying vec3 vTWP;varying vec3 vTWN;\n' + (tex2 ? 'uniform sampler2D map2;\n' : '') + sh.fragmentShader.replace('#include <map_fragment>', 'vec3 tbw=pow(abs(normalize(vTWN)),vec3(3.));tbw/=(tbw.x+tbw.y+tbw.z);vec4 tcol=texture2D(map,vTWP.zy/34.)*tbw.x+texture2D(map,vTWP.xz/30.)*tbw.y+texture2D(map,vTWP.xy/34.)*tbw.z;float tst=.82+.18*sin(vTWP.y*.11+sin(vTWP.x*.013)*3.+sin(vTWP.z*.017)*2.)*tbw.y*0.+.09*sin(vTWP.y*.07+vTWP.x*.004+sin(vTWP.z*.011+vTWP.x*.023)*2.2)*(1.-tbw.y);'+(tex2?'vec4 tc2=texture2D(map2,vTWP.zy/38.)*tbw.x+texture2D(map2,vTWP.xz/34.)*tbw.y+texture2D(map2,vTWP.xy/38.)*tbw.z;float wm=smoothstep(.12,.5,1.-tbw.y+(sin(vTWP.x*.021+vTWP.z*.017)*.5+.5)*.12);tcol=mix(tcol,tc2,wm);':'')+'diffuseColor*=mapTexelToLinear(tcol)*tst;'); }; }
+      sh.fragmentShader = 'varying vec3 vTWP;varying vec3 vTWN;\n' + (tex2 ? 'uniform sampler2D map2;\n' : '') + sh.fragmentShader.replace('#include <map_fragment>', 'vec3 tbw=pow(abs(normalize(vTWN)),vec3(3.));tbw/=(tbw.x+tbw.y+tbw.z);vec4 tcol=texture2D(map,vTWP.zy/34.)*tbw.x+texture2D(map,vTWP.xz/30.)*tbw.y+texture2D(map,vTWP.xy/34.)*tbw.z;float tst=.82+.18*sin(vTWP.y*.11+sin(vTWP.x*.013)*3.+sin(vTWP.z*.017)*2.)*tbw.y*0.+.09*sin(vTWP.y*.07+vTWP.x*.004+sin(vTWP.z*.011+vTWP.x*.023)*2.2)*(1.-tbw.y);'+(tex2?'vec4 tc2=texture2D(map2,vTWP.zy/38.)*tbw.x+texture2D(map2,vTWP.xz/34.)*tbw.y+texture2D(map2,vTWP.xy/38.)*tbw.z;float wm=smoothstep(.12,.5,1.-tbw.y+(sin(vTWP.x*.021+vTWP.z*.017)*.5+.5)*.12);tcol=mix(tcol,tc2,wm);':'')+'diffuseColor*=tcol*tst;'); }; }
     const floor = new T3.Mesh(fg, fm); floor.receiveShadow = true; G.add(floor); this.floor = floor; const sk = new T3.Mesh(this.skirtGeo, fm.clone()); sk.material.side = T3.DoubleSide; sk.material.color = fm.color.clone().multiplyScalar(.8); patch(sk.material); G.add(sk);
     // ---- water body (tinted walls), backdrop, surface
     const col = new C(S.waterColor), deep = col.clone().multiplyScalar(.28), hi = col.clone().lerp(new C(1, 1, 1), .25);
-    const bd = { black: ['#000000', '#000000'], blue: ['#1c7ac0', '#04223f'], teal: ['#1aa8a0', '#032b2c'], custom: [S.backA, S.backB] }[S.back];
+    const bd = { black: ['#000000', '#000000'], blue: ['#1c7ac0', '#04223f'], teal: ['#1aa8a0', '#032b2c'], smoke: ['#17241f', '#070c0b'], custom: [S.backA, S.backB] }[S.back];
     const top = bd ? new C(bd[0]) : hi, bot = bd ? new C(bd[1]) : deep;
     this.backMat = new T3.ShaderMaterial({ transparent: true, depthWrite: false, side: T3.BackSide, fog: false, uniforms: { uTop: { value: top }, uBot: { value: bot }, uH: { value: h }, uDay: { value: 1 }, uOp: { value: .95 } },
       vertexShader: 'varying vec3 vP;void main(){vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 vP;uniform vec3 uTop,uBot;uniform float uH,uDay,uOp;void main(){float t=clamp(vP.y/uH,0.,1.);vec3 c=mix(uBot,uTop,t*t*.9+.1*t)*(.25+.75*uDay);gl_FragColor=vec4(c,uOp);}' });
@@ -295,10 +297,47 @@ class Scene {
   placeDecor(rec) { this.shDirty = true;
     const t = this.tank, it = rec.it, o = rec.obj; const p = { x: it.x, y: 0, z: it.z }; if (!it.free) t.clampPoint(p, Math.min(Math.max(1.5, (rec.r || 4) * (it.s || 1) * 1.1), Math.min(t.A, t.B) * .8), 0); it.x = p.x; it.z = p.z; const gy0 = t.groundY(it.x, it.z), room = Math.max(4, (t.waterY - gy0) * .97); rec.se = rec.surface || !(rec.h > 0) || (rec.tall && t.bank) ? (it.s || 1) : Math.min(it.s || 1, room / rec.h);
     const gy = t.groundY(it.x, it.z); o.position.set(it.x, (rec.surface ? t.waterY : gy) + (it.lift || 0) - (rec.sink || 0) * (rec.se || 1), it.z); o.rotation.set((it.tilt || 0) * Math.PI / 180, it.ry || 0, (it.roll || 0) * Math.PI / 180, 'YXZ'); o.scale.setScalar((rec.se || 1) * (rec.base || 1)); o.scale.x *= it.flip ? -1 : 1;
-    if (!it.free && !t.bank && !rec.surface && o.updateMatrixWorld) { o.updateMatrixWorld(true); const bb = new T3.Box3().setFromObject(o), ym = (bb.min.y + bb.max.y) / 2;   // keep the whole item (branches, leaves) inside the glass
-      for (let k = 0; k < 4; k++) { let mx = 0, vx = 0, vz = 0; for (const cx of [bb.min.x, bb.max.x]) for (const cz of [bb.min.z, bb.max.z]) for (const f of [[0, 0], [.5, 0], [0, .5]]) { const x = cx + (bb.min.x + bb.max.x - 2 * cx) * f[0], z = cz + (bb.min.z + bb.max.z - 2 * cz) * f[1], d = t.wall(x, z, ym).d + 1.2; if (d > mx) { mx = d; const l = Math.hypot(x, z) || 1; vx = -x / l; vz = -z / l; } }
-        if (mx <= 0) break; const dx = vx * mx, dz = vz * mx; o.position.x += dx; o.position.z += dz; it.x += dx; it.z += dz; bb.translate(new T3.Vector3(dx, 0, dz)); } }
+    if (!it.free && !t.bank) this.contain(rec);
     for (const m of rec.mats) { if (m.color && it.tint) { m.color.set(it.tint); } if (m.userData.u && m.userData.u.uA) { m.userData.u.uA.value = m.userData.a0 * (it.sway === undefined ? 1 : it.sway); m.userData.u.uDr.value = it.droop || 0; } }
+  }
+  /** outermost points of a decor item in its own coordinates (enough to know how far its branches and leaves reach) */
+  extents(rec) {
+    if (rec.ext) return rec.ext;
+    const o = rec.obj, bins = new Map(), p = new V3(), M = new T3.Matrix4(), I = new T3.Matrix4();
+    o.updateMatrixWorld(true); I.copy(o.matrixWorld).invert();
+    const put = () => { const az = Math.round(Math.atan2(p.z, p.x) * 3.8), lv = Math.round(p.y / Math.max(1, (rec.h || 10) / 5)), r = p.x * p.x + p.z * p.z, k = az + '|' + lv, h = bins.get(k);
+      if (!h || r > h.r) bins.set(k, { r, x: p.x, y: p.y, z: p.z }); const t = bins.get('top'); if (!t || p.y > t.y) bins.set('top', { r, x: p.x, y: p.y, z: p.z }); };
+    o.traverse(m => {
+      if (!m.isMesh || !m.geometry || !m.geometry.attributes.position) return;
+      const g = (m.userData.lod && m.userData.lod.full) || m.geometry, P = g.attributes.position, step = Math.max(1, Math.floor(P.count / 6000));
+      M.multiplyMatrices(I, m.matrixWorld);
+      for (let i = 0; i < P.count; i += step) { p.fromBufferAttribute(P, i).applyMatrix4(M); put(); }
+    });
+    return rec.ext = [...bins.values()];
+  }
+  /** shrink and slide an item until nothing pokes through the glass or out of the water */
+  contain(rec) {
+    const t = this.tank, it = rec.it, o = rec.obj, E = this.extents(rec); if (!E.length) return;
+    const p = new V3(), w = { d: 0, nx: 0, nz: 1 }, flip = it.flip ? -1 : 1, base = rec.base || 1, keepH = !rec.surface && !(rec.tall && t.bank);
+    for (let k = 0; k < 12; k++) {
+      o.updateMatrix();
+      let worst = 0, xp = 0, xn = 0, zp = 0, zn = 0, top = -1e9, reach = 1;
+      for (const e of E) {
+        p.set(e.x, e.y, e.z).applyMatrix4(o.matrix); if (p.y > top) top = p.y;
+        reach = Math.max(reach, Math.hypot(p.x - o.position.x, p.z - o.position.z));
+        t.wall(p.x, p.z, clamp(p.y, 0, t.h), w); const d = w.d + .6; if (d <= 0) continue;
+        worst = Math.max(worst, d); const mx = -w.nx * d, mz = -w.nz * d; xp = Math.max(xp, mx); xn = Math.min(xn, mx); zp = Math.max(zp, mz); zn = Math.min(zn, mz);
+      }
+      const lim = t.waterY - .5, over = keepH && top > lim + .2;
+      if (worst <= .2 && !over) break;
+      let shrink = 1;
+      if (over) shrink = clamp((lim - o.position.y) / Math.max(1, top - o.position.y), .35, .97);
+      const squeezed = (xp > .2 && xn < -.2) || (zp > .2 && zn < -.2);
+      if (squeezed || (worst > .2 && k >= 4)) shrink = Math.min(shrink, clamp(1 - worst / (reach + worst), .55, .93));
+      if (shrink < 1) { rec.se *= shrink; o.scale.setScalar(rec.se * base); o.scale.x *= flip; o.position.y = (rec.surface ? t.waterY : t.groundY(o.position.x, o.position.z)) + (it.lift || 0) - (rec.sink || 0) * rec.se; }
+      const sx = xp + xn, sz = zp + zn;
+      if (sx || sz) { o.position.x += sx; o.position.z += sz; it.x += sx; it.z += sz; o.position.y = (rec.surface ? t.waterY : t.groundY(o.position.x, o.position.z)) + (it.lift || 0) - (rec.sink || 0) * rec.se; }
+    }
   }
   /** custom image texture on a decor item (plants/corals/rocks); url '' restores originals */
   setDecorTex(rec, url) {
@@ -330,8 +369,8 @@ class Scene {
     this.stepParticles(dt, sim);
     if (this.tank) { const t = this.tank, d = this.cam.position.distanceTo(this.ctl.target), near = Math.max(1, d - Math.max(t.A, t.B) * .9); this.sc.fog.near = near; this.sc.fog.far = near + (t.w + t.d) * 1.3 / Math.max(.3, this.S.murk); }
     if (this.followFn) this.followFn(dt);
-    this.ctl.maxPolarAngle = this.immersive() ? Math.PI * .97 : this.polarNormal; this.ctl.update(); this.limitCam(); const rd = this.rd, P = this.perf, on = this.rays && this.rays.visible && P.rayN > 0;
-    this.shF++; if (this.shDirty || (P.sh && this.shF % P.sh === 0)) { rd.shadowMap.needsUpdate = true; this.shDirty = false; }
+    this.ctl.maxPolarAngle = this.immersive() || this.followFn ? Math.PI * .97 : this.polarNormal; this.ctl.update(); this.limitCam(); const rd = this.rd, P = this.perf, on = this.rays && this.rays.visible && P.rayN > 0;
+    this.shF++; if (this.shDirty || (P.sh && this.shF % (innerWidth < 900 ? Math.max(3, P.sh) : P.sh) === 0)) { rd.shadowMap.needsUpdate = true; this.shDirty = false; }
     rd.render(this.sc, this.cam);
     if (on) {
       const db = rd.getDrawingBufferSize(this._dbs || (this._dbs = new T3.Vector2())), w = Math.max(2, Math.round(db.x * this.rayScale)), h = Math.max(2, Math.round(db.y * this.rayScale)); if (this.rayRT.width !== w || this.rayRT.height !== h) this.rayRT.setSize(w, h); this.compMat.uniforms.uTx.value.set(1 / w, 1 / h);

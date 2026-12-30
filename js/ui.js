@@ -28,6 +28,10 @@ const SCHEMA = {
   Camera: [['Camera', [R('spinSpeed', 'Auto-orbit speed', .1, 3, .05), B('spin', 'Auto-orbit'), R('fov', 'Lens (field of view)', 20, 80, 1, 'cam'), Sel('camLimit', 'Camera limits', { free: 'Free (anywhere)', stage: 'Stay inside stage', inside: 'Stay underwater, inside tank', insideAbove: 'Inside tank, may rise above water' }, 'look')]]],
 };
 SCHEMA.Water[0][1].find(r => r.k === 'waterColor').tag = 'tank';
+if (A.HD_BACKDROPS) SCHEMA.Visuals = [
+  ['HD graphics', [B('hd', 'HD visuals (untick for the classic look)'), Sel('hdBackdrop', 'Backdrop & reflections', A.HD_BACKDROPS), R('hdBlur', 'Backdrop soft focus', 0, .3, .005), R('hdBackBright', 'Backdrop brightness', 0, 2, .05), R('hdReflect', 'Reflections / ambient light', 0, 1.6, .05), R('hdBright', 'HD brightness', .6, 1.8, .05)]],
+  ['Water, glass & glow', [R('hdCaustics', 'Caustic light ripples', 0, 2, .05), R('hdDepth', 'Water depth haze', 0, 2.5, .05), R('hdGlass', 'Glass shine & edges', 0, 2, .05), R('hdGlow', 'Soft glow', 0, 1.5, .05), R('hdVignette', 'Darkened corners', 0, 1, .05)]],
+  ['HD plants & rocks', [B('hdPlants', 'New habitats use HD plants & rocks', 'look'), { t: 'x', l: 'Swap placed plants & rocks to HD', fn: () => A.hdSwap(true) }, { t: 'x', l: 'Swap back to classic', fn: () => A.hdSwap(false) }, { t: 'n', l: 'HD items are also in the Store (names start with HD).' }]]];
 function section(title, rows, ui) {
   const key = ui.tab + ':' + title;
   const box = h('details', { class: 'settings-section' });
@@ -38,13 +42,14 @@ function section(title, rows, ui) {
     const id = 'f_' + r.k;
     if (r.t === 'r') { const out = h('output', {}, fmt(S[r.k], r.step)), inp = h('input', { type: 'range', min: r.min, max: r.max, step: r.step, value: S[r.k], id, oninput: () => { out.textContent = fmt(inp.value, r.step); App.set(r.k, +inp.value, r.tag); } }); box.append(h('div', { class: 'row' }, h('label', { for: id }, r.l), inp, out)); }
     if (r.t === 'c') { const inp = h('input', { type: 'color', id, value: S[r.k], oninput: () => App.set(r.k, inp.value, r.tag) }); box.append(h('div', { class: 'row c' }, h('label', { for: id }, r.l), inp)); }
+    if (r.t === 'x') { box.append(h('button', { onclick: r.fn }, r.l)); continue; }
     if (r.t === 'n') { box.append(h('div', { class: 'note' }, r.l)); continue; }
     if (r.t === 'b') { const inp = h('input', { type: 'checkbox', id, onchange: () => App.set(r.k, inp.checked, r.tag) }); inp.checked = !!S[r.k]; box.append(h('div', { class: 'row b' }, h('label', { for: id }, r.l), inp)); }
     if (r.t === 's') { const inp = h('select', { id, onchange: () => App.set(r.k, inp.value, r.tag) }); if (Array.isArray(r.o) || !Object.values(r.o).some(Array.isArray)) for (const [v, l] of opts(r.o)) inp.append(h('option', { value: v }, l)); else for (const g in r.o) { const og = h('optgroup', { label: g }); for (const [v, l] of r.o[g]) og.append(h('option', { value: v }, l)); inp.append(og); } inp.value = S[r.k]; box.append(h('div', { class: 'row s' }, h('label', { for: id }, r.l), inp)); }
   }
   return box;
 }
-const TABS = ['Tank', 'Water', 'Scene', 'Terrain', 'Decor', 'Fish', 'Habitats', 'Camera', 'Files'];
+const TABS = ['Tank', 'Visuals', 'Water', 'Scene', 'Terrain', 'Decor', 'Fish', 'Habitats', 'Camera', 'Files'];
 const UI = A.UI = {
   tab: 'Tank',
   init() {
@@ -204,7 +209,7 @@ const Store = {
     if (!items.length) g.append(h('div', { class: 'note' }, this.cat === 'fav' ? 'Star items to keep them here.' : 'Nothing here' + (this.q ? ' for “' + this.q + '”' : '') + '.'));
     if (!this.sel || !items.includes(this.sel)) { this.sel = items[0] || null; this.detail(); }
   },
-  thumbInto(el, it) { el.innerHTML = ''; if (it.thumb) el.append(h('img', { src: it.thumb, loading: 'lazy' })); else el.append(it.thumb === '' ? '–' : '…'); },
+  thumbInto(el, it) { el.innerHTML = ''; if (it.thumb) el.append(h('img', { src: it.thumb, loading: 'lazy', onerror: e => { if (it.thumbAlt && it.thumb !== it.thumbAlt) { it.thumb = it.thumbAlt; e.target.src = it.thumb; } } })); else el.append(it.thumb === '' ? '–' : '…'); },
   refreshThumb(it) { if (!it) return; const el = this.cards && this.cards.get(it); if (el) this.thumbInto(el, it); if (this.sel === it) this.detail(); },
   fav(it) { this.favs.has(it.key) ? this.favs.delete(it.key) : this.favs.add(it.key); localStorage.setItem('aq.favs', JSON.stringify([...this.favs])); this.grid(); this.cats(); },
   async add(it, n = 1) { await App.addItem(it, n); App.toast('Added ' + (n > 1 ? n + '× ' : '') + it.label); },

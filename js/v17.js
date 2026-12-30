@@ -7,7 +7,7 @@ const H = () => V8._h, d3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z
 
 /* ------------------------------------------------------------------ sprint aim */
 V8.isHero = a => { const App = A.App; return !!a && (!!a.xPilot || a.id === App.followId || App.selAgent === a || !!a.xHunt || !!a.xHunted || !!(a.xScr && a.xScr.name === 'race')); };
-V8.mkAim = (a, x, y, z, sp) => { const T = A.App.tank; let mn = 0; if (!V8.isHero(a)) sp = Math.min(sp, 1.35); else if (sp > 1.15) { mn = Math.min(a.len * 8, Math.max(a.len * 3.2 * sp, 26)); mn = Math.min(mn, Math.min(T.A, T.B) * .5); } return { x, y, z, sp, age: .35, min: mn }; };
+V8.mkAim = (a, x, y, z, sp) => { const T = A.App.tank; let mn = 0; sp = Math.min(sp, V8.isHero(a) ? 2.2 : 1.35); if (V8.isHero(a) && sp > 1.6) mn = Math.min(a.len * 1.3 * sp, Math.min(T.A, T.B) * .4); return { x, y, z, sp, age: .35, min: mn }; };
 
 /* ------------------------------------------------------------------ view test + teleport "fetch" */
 V8.inViewPt = function (x, y, z) { this.actors(); return this._fr.containsPoint(this._v.set(x, y, z)); };
@@ -87,9 +87,9 @@ V8.cineTick = function () {
 /* ------------------------------------------------------------------ new events: bait ball, ball play */
 const E = V8.EVENTS;
 const alive = g => { let n = 0; for (let i = 0; i < g.n; i++) if (g.dead[i] <= 0) n++; return n; };
-E.baitball = { label: 'Bait ball — picking off a school', big: true, ok: (a, c) => A.App.schools.groups.some(g => alive(g) >= 12 && g.len <= 20) && c.fish.some(f => f.len >= 18),
+E.baitball = { label: 'Bait ball — picking off a school', big: true, ok: (a, c) => { const big = Math.max(0, ...c.fish.map(f => f.len)); return big >= 6 && A.App.schools.groups.some(g => alive(g) >= 12 && g.len <= Math.min(20, big * .4)); },
   run(a, c) {
-    const App = A.App, h = H(), P = a.len >= 18 ? a : c.fish.slice().sort((x, y) => y.len - x.len)[0]; if (!P || P.len < 18) return null;
+    const App = A.App, h = H(), P = a.len >= 6 && A.App.schools.groups.some(g => alive(g) >= 12 && g.len <= a.len * .4) ? a : c.fish.slice().sort((x, y) => y.len - x.len)[0]; if (!P || P.len < 6) return null;
     const gs = App.schools.groups.filter(g => alive(g) >= 12 && g.len <= P.len * .4).sort((x, y) => { const cx = V8.schoolCen(x), cy = V8.schoolCen(y); return d3(P, cx) - d3(P, cy); }); const g = gs[0]; if (!g) return null;
     V8.clr(P); const c0 = V8.schoolCen(g); if (d3(P, c0) > 160 && !V8.inViewPt(c0.x, c0.y, c0.z)) { const f = h.fwd(P); V8.moveSchool(g, P.x + f.x * 70, P.y, P.z + f.z * 70); }
     const X = V8.ball(g), nStr = Math.round(rr(3, 5)), respawn = App.S.respawnEaten === false ? 9999 : 16;

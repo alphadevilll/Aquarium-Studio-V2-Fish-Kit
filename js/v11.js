@@ -28,7 +28,7 @@ V8.v11 = function () {
   /* ---------- event driver: scripted fish are steered here, after the sim, so the sim cannot override them ---------- */
   const os = sim.step.bind(sim);
   sim.step = function (dt) {
-    const L = sim.agents, pre = new Map(); for (const a of L) if (!a.dead && a.kind === 'swimmer') pre.set(a, [a.x, a.y, a.z, a.yaw, a.pitch, a.speed]);
+    const L = sim.agents, pre = new Map(); for (const a of L) if (!a.dead && a.kind === 'swimmer') pre.set(a, [a.x, a.y, a.z, a.yaw, a.pitch, a.speed, a.w || 0]);
     os(dt); const T = App.tank;
     for (const [a, p] of pre) {
       if (a.xCur) { a.xCur.t -= dt; if (a.xCur.t <= 0) a.xCur = null; }
@@ -40,12 +40,12 @@ V8.v11 = function () {
       for (const o of sim.obstacles || []) { const ox = a.x - o.x, oy = a.y - o.y, oz = a.z - o.z, d = Math.hypot(ox, oy, oz), R = (o.r + Lg * .7 + 3) * 1.4; if (d < R && d > 1e-4) { const k = (1 - d / R) * 2.2; ux += ox / d * k; uy += oy / d * k; uz += oz / d * k; } }
       const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul; const ty = Math.atan2(ux, uz); const mxp = G.min ? Math.max(pf.maxPitch || 1, 1.25) : (pf.maxPitch || 1); let tp = clamp(Math.asin(clamp(uy, -1, 1)), -mxp, mxp);
       if (tp > 0) tp *= clamp((T.waterY - 1 - Lg * .07 - a.y) / (Lg * .4), 0, 1);
-      let dy_ = wrapA(ty - a.yaw), rate = (pf.turn || 1.5) * 2 * (G.sp > 1.3 ? 1.3 : 1) * (G.sp > 2 ? 2.5 + 2 * clamp(1 - dl / (Lg * 3), 0, 1) : 1) * (G.min ? 1.4 : 1); a.pendDyaw = dy_;
+      let dy_ = wrapA(ty - a.yaw), rate = (pf.turn || 1.5) * 2 * (G.sp > 1.3 ? 1.25 : 1) * (a.xHunt ? 1.4 : 1); a.pendDyaw = dy_;
       rate = Math.min(rate, Math.abs(a.speed) / (Lg * 1.1 + 1) + .3); const trn = Math.abs(a.speed) / Math.max(.3, rate); let dyU = dy_; if (dl < Math.max(Lg * 1.5, trn * 1.7) && Math.abs(dy_) > .9) dyU = dy_ * clamp(dl / (trn * 1.7 + Lg), 0, .6);
-      a.yaw += clamp(dyU, -rate * dt, rate * dt); a.pitch += clamp(tp - a.pitch, -rate * dt * .7, rate * dt * .7);
-      const arrive = clamp(dl / (Lg * 2 + 4), .35, 1); let tgt = (pf.cruise || 1) * Lg * (a.speedVar || 1) * (sim.params ? sim.params.speed : 1) * G.sp * arrive * Math.max(.62, 1 - Math.abs(dy_) / (Math.PI * 1.1)); if (G.min) tgt = Math.max(tgt, G.min * arrive * Math.max(.62, 1 - Math.abs(dy_) / (Math.PI * 1.1))); tgt = Math.min(tgt, Math.max(Lg * 1.4, (G.min || 0) * 1.3), Lg * 9); a.speed += (tgt - a.speed) * Math.min(1, dt * 3);
+      rate = Math.min(rate, 3); a.w = p[6] + (clamp(dyU * 2, -rate, rate) - p[6]) * Math.min(1, dt * 5); a.yaw += a.w * dt; a.pitch += clamp(tp - a.pitch, -rate * dt * .7, rate * dt * .7);
+      const arrive = clamp(dl / (Lg * 2 + 4), .35, 1); let tgt = (pf.cruise || 1) * Lg * (a.speedVar || 1) * (sim.params ? sim.params.speed : 1) * G.sp * arrive * Math.max(.62, 1 - Math.abs(dy_) / (Math.PI * 1.1)); if (G.min) tgt = Math.max(tgt, G.min * arrive * Math.max(.62, 1 - Math.abs(dy_) / (Math.PI * 1.1))); tgt = Math.min(tgt, Math.max(Lg * 1.4, (G.min || 0) * 1.3), Lg * 9); a.speed += (tgt - a.speed) * Math.min(1, dt * 1.8);
       const cp = Math.cos(a.pitch); a.x += Math.sin(a.yaw) * cp * a.speed * dt; a.y += Math.sin(a.pitch) * a.speed * dt; a.z += Math.cos(a.yaw) * cp * a.speed * dt;
-      const y0 = a.y; CP(T, a, Lg * (G.sp > 2 ? .1 : .3) + 1.5, .5); const gy = T.groundY(a.x, a.z) + .5 + Lg * .12, up = Math.abs(Math.sin(a.pitch)) * Lg * .25 + Lg * .07, lim = Math.max(gy, T.waterY - 1 - up); a.y = clamp(y0, gy, lim);
+      const y0 = a.y; App.sim.easeInside(a, Lg * .3 + 1.5, .5, dt); const gy = T.groundY(a.x, a.z) + .5 + Lg * .12, up = Math.abs(Math.sin(a.pitch)) * Lg * .25 + Lg * .07, lim = Math.max(gy, T.waterY - 1 - up); a.y = clamp(y0, gy, lim);
     }
   };
   /* ---------- undo / redo text ---------- */

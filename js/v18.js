@@ -35,7 +35,7 @@ V8.stuckTick = function (dt) {
     if (a.xScr) continue; a.xAim = null; w.t = w.ty = now; w.x = a.x; w.y = a.y; w.z = a.z; w.y0 = a.y;
     const f = clamp((a.y - T.groundY(a.x, a.z)) / Math.max(10, T.waterY - T.groundY(a.x, a.z)), 0, 1), lo = noPlane ? (f < .5 ? .55 : .08) : .1, hi = noPlane ? (f < .5 ? .92 : .45) : .9, g = a.goal;
     let best = null, bs = -1e9; const tmp = { x: 0, y: 0, z: 0 }; for (let i = 0; i < 14; i++) { sim.pick(tmp, a.len * .6 + 6, lo, hi, 4); const dx = tmp.x - a.x, dz = tmp.z - a.z, dd = Math.hypot(dx, dz); if (dd < Math.max(40, a.len * 6)) continue; let clr = 1e9; for (const o of sim.obstacles) clr = Math.min(clr, Math.hypot(tmp.x - o.x, tmp.z - o.z) - o.r); const sc = Math.min(clr, 40) - Math.abs(wrapA(Math.atan2(dx, dz) - a.yaw)) * 18 + Math.min(dd, 200) * .05; if (sc > bs) { bs = sc; best = { x: tmp.x, y: tmp.y, z: tmp.z }; } }
-    if (!best) { sim.pick(tmp, a.len * .6 + 6, lo, hi, 4); best = { x: tmp.x, y: tmp.y, z: tmp.z }; } g.x = best.x; g.y = best.y; g.z = best.z; a.retarget = rr(9, 14); w.n = (w.n && now - w.nt < 30) ? w.n + 1 : 1; w.nt = now; if (w.n > 1) a.yaw = Math.atan2(g.x - a.x, g.z - a.z);
+    if (!best) { sim.pick(tmp, a.len * .6 + 6, lo, hi, 4); best = { x: tmp.x, y: tmp.y, z: tmp.z }; } g.x = best.x; g.y = best.y; g.z = best.z; a.retarget = rr(9, 14); w.n = (w.n && now - w.nt < 30) ? w.n + 1 : 1; w.nt = now; 
     const dd = Math.hypot(g.x - a.x, g.y - a.y, g.z - a.z); a.xAim = { x: g.x, y: g.y, z: g.z, sp: 1.05, age: clamp(dd / Math.max(8, a.len * .9) * .8, 3, 8), min: 0 };
   }
 };
@@ -74,7 +74,7 @@ V8.pilotKey = function (e, down) {
   const P = this.pilot; if (!P) return false; const t = e.target && e.target.tagName || ''; if (/INPUT|SELECT|TEXTAREA/.test(t)) return false; if (A.Store && A.Store.el && A.Store.el.classList.contains('open')) return false; if (e.ctrlKey || e.metaKey || e.altKey) return false; if (/^F\d+$/.test(e.key)) return false;
   const k = e.key.toLowerCase(), map = { w: 'w', arrowup: 'w', s: 's', arrowdown: 's', a: 'a', arrowleft: 'a', d: 'd', arrowright: 'd', q: 'q', e: 'e', shift: 'shift' };
   if (map[k]) { P.keys[map[k]] = down; return true; } if (!down) return true; if (e.repeat) return true;
-  if (k === 'u' || k === 'escape') this.pilotOff(); else if (k === ' ') P.rollT = P.roll + TAU * (Math.random() < .5 ? 1 : -1); else if (k === 'f') this.pilotBite(); else if (k === 'z') { P.ca = (P.ca + 1) % CAMA.length; A.App.toast('Camera: ' + CAMA[P.ca][0]); } else if (k === 'x') { P.cd = (P.cd + 1) % CAMD.length; A.App.toast('Camera distance: ' + CAMD[P.cd][0]); }
+  if (k === 'u' || k === 'escape') this.pilotOff(); else if (k === ' ' || k === 'r') P.rollT = P.roll + TAU * (Math.random() < .5 ? 1 : -1); else if (k === 'f') this.pilotBite(); else if (k === 'z') { P.ca = (P.ca + 1) % CAMA.length; A.App.toast('Camera: ' + CAMA[P.ca][0]); } else if (k === 'x') { P.cd = (P.cd + 1) % CAMD.length; A.App.toast('Camera distance: ' + CAMD[P.cd][0]); }
   return true;
 };
 V8.pilotOn = function (a) {

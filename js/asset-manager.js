@@ -42,7 +42,7 @@
         const kit = window.AQFishKit, found = [];
         for (const sp of kit.FISH) { try { const r = await fetch(fishBase + sp.file + '.glb', { method: 'HEAD', cache: 'no-store' }); if (r.ok) found.push(sp); } catch (_) {} }
         A.FishKit.urlResolver = name => fishBase + name; A.FishKit.availableIds = new Set(found.map(x => x.id));
-        for (const sp of found) if (!A.App.lib.fishItem(sp.id)) { const prof = A.fishProfile(sp.id); prof.len = sp.typicalCm || prof.len; A.App.lib.add({ key:'fk:'+sp.id, src:'m', cat:'fish', id:sp.id, label:sp.en || sp.id, tags:['fish kit'], thumb:fishBase + sp.file + '_cover.webp', fishKit:true, prof, fishKitFile:sp.file }); }
+        for (const sp of found) if (!A.App.lib.fishItem(sp.id)) { const prof = A.fishProfile(sp.id); prof.len = sp.typicalCm || prof.len; A.App.lib.add({ key:'fk:'+sp.id, src:'m', cat:'fish', id:sp.id, label:sp.en || sp.id, tags:['fish kit'], thumb:'thumbnails/fishkit/' + sp.file + '.webp', thumbAlt:fishBase + sp.file + '_cover.webp', fishKit:true, prof, fishKitFile:sp.file }); }
         A.App.lib.onChange();
       }
       // Register the supplied Object Kit from the new folder when present; otherwise the adapter uses kit-objects/.

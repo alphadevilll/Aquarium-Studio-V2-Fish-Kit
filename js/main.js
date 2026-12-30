@@ -14,12 +14,12 @@ const App = A.App = {
     if (A.AssetManager) await A.AssetManager.init();
     await A.FishKit.init();
     if (A.AssetManager) await A.AssetManager.restoreExternal();
-    if (!this.lib.fishItem('abeny')) { const abeny = this.lib.add({ key: 'fk:abeny', src: 'm', cat: 'fish', id: 'abeny', label: 'Abeny / Dwarf pufferfish', tags: ['puffer', 'fish kit'], thumb: 'fish/abeny_cover.webp', fishKit: true }); abeny.prof = A.fishProfile('abeny'); abeny.prof.len = 5; abeny.prof.cruise = 0.35; abeny.prof.school = [1, 1]; }
+    if (!this.lib.fishItem('abeny')) { const abeny = this.lib.add({ key: 'fk:abeny', src: 'm', cat: 'fish', id: 'abeny', label: 'Abeny / Dwarf pufferfish', tags: ['puffer', 'fish kit'], thumb: 'thumbnails/fishkit/abeny.webp', thumbAlt: 'assets/fish/abeny_cover.webp', fishKit: true }); abeny.prof = A.fishProfile('abeny'); abeny.prof.len = 5; abeny.prof.cruise = 0.35; abeny.prof.school = [1, 1]; }
     A.FishKit.registerObjectKit(this.lib);
     sc.setTank(this.tank, this.S); this.schools = new A.Schools(this); this.resize(); addEventListener('resize', () => this.resize()); this.bindInput();
-    if (st && st.v === 1 && st.S) await this.loadState(st); else await this.applyHabitat('planted');
+    if (st && st.v === 1 && st.S) { if (st.S.hdGlow === .5) st.S.hdGlow = .3; await this.loadState(st); } else if (A.compose) await A.compose({ first: true }); else await this.applyHabitat('planted');
     sc.fit(); this.applyPerfMode(); this.loaded = true; this.emit('boot'); this.afterDecor(); let last = performance.now(), acc = 0, fr = 0;
-    const loop = (now) => { requestAnimationFrame(loop); const dt = Math.min(.1, (now - last) / 1000); last = now; this.frame(dt * Math.max(0, this.S.timeScale === undefined ? 1 : this.S.timeScale)); acc += dt; fr++; if (acc > .5) { this.fps = fr / acc; fr = 0; acc = 0; this.governor(now); this.emit('stats'); } };
+    this._bootAt = last; const loop = (now) => { requestAnimationFrame(loop); const raw = Math.max(0, (now - last) / 1000), dt = Math.min(.1, raw); last = now; this.frame(dt * Math.max(0, this.S.timeScale === undefined ? 1 : this.S.timeScale)); acc += Math.min(raw, 1.5); fr++; if (acc > .5) { this.fps = fr / acc; fr = 0; acc = 0; this.governor(now); this.emit('stats'); } };
     requestAnimationFrame(loop); setTimeout(() => this.thumbsAll(), 1200);
   },
   resize() { this.scene.resize(innerWidth, innerHeight); },
@@ -30,10 +30,10 @@ const App = A.App = {
     const S = this.S, sim = this.sim, sc = this.scene; sim.params.speed = S.fishSpeed; sim.params.school = S.school; sim.params.activity = S.activity; sim.params.night = !!S.nightRest && sc.day < .16; sim.params.predation = S.predation !== false; sim.params.respawn = S.respawnEaten === false ? 0 : 14;
     // Deterministic fixed-step brain simulation. Render interpolation prevents the fish
     // heading/body from visibly stepping when the browser frame rate fluctuates.
-    const fixed = 1 / 60;
-    this._simAccumulator = Math.min((this._simAccumulator || 0) + Math.min(dt, .1), fixed * 5);
+    const slow = this.slow || 1, fixed = slow / 60; dt *= slow;
+    this._simAccumulator = Math.min((this._simAccumulator || 0) + Math.min(dt, .1), fixed * 3);
     let steps = 0;
-    while (this._simAccumulator >= fixed && steps < 5) {
+    while (this._simAccumulator >= fixed - 1e-6 && steps < 3) {
       for (const a of sim.agents) {
         const p = a._prevPose || (a._prevPose = { x: a.x, y: a.y, z: a.z, yaw: a.yaw, pitch: a.pitch });
         p.x = a.x; p.y = a.y; p.z = a.z; p.yaw = a.yaw; p.pitch = a.pitch;
@@ -42,8 +42,8 @@ const App = A.App = {
       this._simAccumulator -= fixed;
       steps++;
     }
-    const renderAlpha = this._simAccumulator / fixed;
-    for (const a of sim.agents) { const v = this.views.get(a.id); if (v) { if (v.fishKit) A.FishKit.update(v.actor, a, dt, S, renderAlpha); else this.lib.poseFish(v, a, dt, S, a.entry); } }
+    const renderAlpha = this._alpha = Math.min(1, this._simAccumulator / fixed);
+    for (const a of sim.agents) { const v = this.views.get(a.id); if (v) { if (v.fishKit) A.FishKit.update(v.actor, a, dt, S, renderAlpha); else { this.lib.poseFish(v, a, dt, S, a.entry); if (a.xSpin) v.root.rotateZ(a.xSpin); const p = a._prevPose; if (p && Math.hypot(a.x - p.x, a.y - p.y, a.z - p.z) < a.len) { v.root.position.x -= (a.x - p.x) * (1 - renderAlpha); v.root.position.y -= (a.y - p.y) * (1 - renderAlpha); v.root.position.z -= (a.z - p.z) * (1 - renderAlpha); } } } }
     if (sim.events.length) { for (const e of sim.events.splice(0)) if (e.type === 'eat') sc.burst(e.x, e.y, e.z, e.s); }
     for (const d of sc.decor) { const m = d.obj.userData.mixer; if (m) m.update(dt); }
     if (S.cam === 'fpv' && this.followId) { const v = this.views.get(this.followId); if (v) v.root.visible = false; }
@@ -68,9 +68,12 @@ const App = A.App = {
     const kitQuality = fps < 40 ? 'low' : fps > 50 ? 'auto' : (this._kitQuality || 'auto');
     if (kitQuality !== this._kitQuality) { this._kitQuality = kitQuality; for (const v of kitViews) { try { v.actor.setDetail(kitQuality); } catch (e) {} } }
     if (this.S.perfMode !== 'auto') return;
-    const sc = this.scene, idx = sc.perfIdx == null ? 1 : sc.perfIdx; this._g = this._g || { hi: 0, cool: 0, noUp: 0 };
-    const g = this._g; if (now < g.cool) return;
-    if (fps < 38 && idx < A.PERF.length - 1) { sc.setPerf(idx + 1); g.cool = now + 1600; g.hi = 0; g.noUp = now + 20000; } else if (fps > 54) { if (++g.hi >= 8 && idx > 0 && now > g.noUp) { sc.setPerf(idx - 1); g.hi = 0; g.cool = now + 3000; } } else g.hi = 0;
+    const sc = this.scene, idx = sc.perfIdx == null ? 1 : sc.perfIdx; this._g = this._g || { hi: 0, lo: 0, cool: 0, noUp: 0 };
+    const g = this._g; if (now < g.cool || now < (this._bootAt || 0) + 7000) return;   // loading hitches must not lower quality
+    const touch = matchMedia('(pointer:coarse)').matches, low = touch ? 26 : 38, high = touch ? 45 : 54;
+    const floor = fps < 15 ? A.PERF.length - 1 : A.PERF.length - 2;
+    if (fps < low) { g.hi = 0; if (++g.lo >= 4 && idx < floor) { sc.setPerf(idx + 1); g.lo = 0; g.cool = now + 2000; g.noUp = now + 12000; } }
+    else { g.lo = 0; if (fps > high) { if (++g.hi >= 6 && idx > 1 && now > g.noUp) { sc.setPerf(idx - 1); g.hi = 0; g.cool = now + 3000; } } else g.hi = 0; }
   },
   set(k, v, tag) {
     const S = this.S; S[k] = v; if (k === 'perfMode') { this.applyPerfMode(); this.dirty(); return; } const sh = A.SHAPES[S.shape];
@@ -163,7 +166,7 @@ const App = A.App = {
     for (const k of ['back', 'frame', 'frameColor', 'stand', 'standColor', 'room', 'env', 'lid', 'lidLight', 'keyColor', 'rayColor', 'keyI', 'rayI', 'raySpread', 'raySharp', 'rayGlow', 'rayHaze', 'rayFade', 'rayAngle', 'rayDir', 'caustics', 'bubbles', 'bubbleSize', 'specks', 'exposure', 'waterColor', 'murk']) if (A.DEFAULTS[k] !== undefined && !(k in (h.set || {}))) S[k] = A.DEFAULTS[k];
     S.substrate = h.sub; if (h.set) Object.assign(S, h.set); const w = A.WATER[h.water]; S.water = h.water; S.waterColor = w.color; S.murk = w.murk; S.tint = w.tint; S.rayHaze = w.haze; if (h.world) { S.murk = Math.min(S.murk, .45); S.rayHaze = Math.min(S.rayHaze || 1, .8); if (!/tea|black/.test(h.water)) { const m = (x, y) => { const c = new THREE.Color(x), d = new THREE.Color(y); return '#' + c.lerp(d, .55).getHexString(); }; S.waterColor = m(S.waterColor, '#1b90c4'); } } this.rebuildTank(false); this.sim.food = [];
     const t = this.tank, areaF = h.huge ? 1 : clamp(Math.sqrt(t.w * t.d / (120 * 50)), .6, 2.2), volF = clamp(t.litres() / 330, .3, 2.2); const jobs = [];
-    for (const [ref, n0, zone] of (h.world ? [] : h.decor)) { const key = ref.startsWith('p:') ? ref : 'm:' + ref.slice(2); const it = this.lib.get(key); if (!it) continue; const n = Math.max(1, Math.round(n0 * (it.cat === 'plants' || it.cat === 'corals' || it.cat === 'rocks' ? areaF : 1)));
+    for (const [ref, n0, zone] of (h.world ? [] : h.decor)) { const key = ref.startsWith('p:') ? (A.hdKey ? A.hdKey(ref, this.S) : ref) : 'm:' + ref.slice(2); const it = this.lib.get(key); if (!it) continue; const n = Math.max(1, Math.round(n0 * (it.cat === 'plants' || it.cat === 'corals' || it.cat === 'rocks' ? areaF : 1)));
       for (let i = 0; i < n; i++) { const p = this.zoneXZ(zone === 'surface' ? 'any' : zone); jobs.push(this.addDecor({ key, x: p.x, z: p.z, s: (h.world ? rr(1, 2.1) * (it.cat === 'rocks' ? 1.3 : 1) : h.huge ? rr(1.5, 3.4) * (it.cat === 'rocks' ? 1.8 : 1) : this.sizeFactor(it)) * rr(.85, 1.2) * (zone === 'focal' ? 1.15 : 1) }, true)); } }
     S.fx = []; if (h.world) jobs.push(...(await this.worldFloor(h)));
     if (t.bank) jobs.push(...(await this.scatterWalls(h)));
@@ -177,7 +180,7 @@ const App = A.App = {
   select(s) {
     { const pv = this.selAgent ? this.views.get(this.selAgent.id) : null; if (pv && !pv.fishKit) this.lib.markFish(pv, 0, false); }
     this.sel = s; this.selAgent = s && s.type === 'fish' ? s.agent : null; { const nv = this.selAgent ? this.views.get(this.selAgent.id) : null; if (nv && !nv.fishKit) this.lib.markFish(nv, this.selAgent.id, true); } if (s && s.type === 'fish' && this.followId && this.S.cam !== 'free') { this.followId = s.agent.id; this.rigFresh = true; } this.scene.select(s && s.type === 'decor' ? s.rec : null);
-    if (!s && this.followId) this.setCam('free'); this.emit('selection', s);
+    this.emit('selection', s);
   },
   bumpsOf(S) { return (S.fx || []).filter(f => f.t === 'fall' && f.r).map(f => ({ x: f.cx, z: f.cz, r: f.r, h: f.hb })); },
   addFx(type, quiet) { const t = this.tank, sp = A.Fx.spot(t, type); if ((type !== 'whirl') && !t.bank && !quiet) { this.toast('Waterfalls need a walled world (Scene → Walled world)'); } this.S.fx = this.S.fx || []; this.S.fx.push(Object.assign({ t: type }, sp)); if (sp.r && !quiet) this.rebuildTank(false); else A.Fx.build(this.scene); this.dirty(); },
@@ -262,7 +265,7 @@ const App = A.App = {
     cv.addEventListener('contextmenu', e => { e.preventDefault(); if (this.placing) { this.placing = null; this.emit('placing'); } });
     addEventListener('keyup', e => { this.keys[e.key.toLowerCase()] = false; if (e.key === 'Shift') this.keys.shift = false; }); addEventListener('blur', () => { this.keys = {}; });
     addEventListener('keydown', e => { if (/INPUT|SELECT|TEXTAREA/.test((e.target.tagName || '')) || (A.Store.el && A.Store.el.classList.contains('open'))) return; const k = e.key.toLowerCase(); this.keys[k] = true; this.keys.shift = e.shiftKey;
-      if (k === 'escape') { if (document.body.classList.contains('zen')) { document.body.classList.remove('zen'); return; } if (this.paint && this.paint.on) { this.paint.on = false; this.emit('streams'); } else if (this.placing) { this.placing = null; this.emit('placing'); } else this.select(null); this.emit('esc'); }
+      if (k === 'escape') { if (document.body.classList.contains('zen')) { document.body.classList.remove('zen'); return; } if (this.paint && this.paint.on) { this.paint.on = false; this.emit('streams'); } else if (this.placing) { this.placing = null; this.emit('placing'); } else { this.select(null); if (this.S.cam !== 'free') (this.stopFollow ? this.stopFollow() : this.setCam('free')); } this.emit('esc'); }
       if ((k === 'delete' || k === 'backspace') && this.sel && this.sel.type === 'decor') this.removeDecor(this.sel.rec);
       if (k === 'f') this.feed(); if (k === 'h') document.body.classList.toggle('hide-ui'); if (k === 'x') document.body.classList.toggle('zen'); if (k === 'p') this.photo(); if (k === 'r' && this.sel && this.sel.type === 'decor') this.sel.rec.it.ry += .3, this.moveDecor(this.sel.rec); if (k === 'd' && this.sel && this.sel.type === 'decor') this.dupDecor(this.sel.rec); });
   },
@@ -303,7 +306,7 @@ const App = A.App = {
   dirty() { clearTimeout(this._sv); this._sv = setTimeout(() => { try { localStorage.setItem('aq.state', JSON.stringify(this.state())); } catch (e) { } }, 700); },
   state() { return { v: 1, schools: this.schools ? this.schools.groups.map(g => ({ spec: g.spec, n: g.n, len: g.len, baseLen: g.baseLen, sizeScale: g.sizeScale, tint: g.tintHex })) : [], S: this.S, decor: this.scene.decor.map(d => Object.assign({}, d.it, { key: d.item.key })), stock: this.stock.map(e => ({ id: e.id, n: e.n, scale: e.scale, speed: e.speed, tint: e.tint, social: e.social })) }; },
   async loadState(st) {
-    this.clearDecor(); this.clearFish(); Object.assign(this.S, A.DEFAULTS, st.S); this.rebuildTank(false); const jobs = (st.decor || []).map(d => this.addDecor(Object.assign({}, d), true)); await Promise.all(jobs); this.afterDecor();
+    if (A.relook) A.relook(st.S); this.clearDecor(); this.clearFish(); Object.assign(this.S, A.DEFAULTS, st.S); this.rebuildTank(false); const jobs = (st.decor || []).map(d => this.addDecor(Object.assign({}, d), true)); await Promise.all(jobs); this.afterDecor();
     for (const s of st.stock || []) { this.addStock(s.id, s.n); const e = this.stock.find(x => x.id === s.id); if (e) { Object.assign(e, { scale: s.scale, speed: s.speed, tint: s.tint, social: s.social }); this.refreshStock(e); } }
     if (!st._keep) { this.schools.clear(); for (const g of st.schools || []) await this.schools.add(g.spec, g.n, { len: g.len, baseLen: g.baseLen, sizeScale: g.sizeScale, tint: g.tint }); }
     this.refreshEmitters(); if (!st._keep) this.scene.fit(); this.emit('settings'); this.emit('stock');

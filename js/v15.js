@@ -60,7 +60,7 @@ E.barrel = { label: 'Barrel roll', big: false, ok: () => true, run(a) { const f 
 
 E.hungry = { label: 'Hungry — on the hunt', big: true, ok: (a) => !!V8.nearestPrey(a, .8) || !!V8.anyPrey(a, .8), run(a) { let pr = V8.nearestPrey(a, .8); if (!pr || V8.prDist(a, pr) > 140 || Math.random() < .3) { const alt = V8.anyPrey(a, .8, true); if (alt) { V8.fetchPrey(a, alt); pr = alt; } } if (!pr) return null; V8.clr(a); if (pr.ag) V8.clr(pr.ag); return V8.startHunt(a, pr, true, { escP: .5 }) ? a : null; } };
 
-E.prey = { label: 'Hunted — being chased', big: true, ok: (a, c) => c.fish.some(f => f !== a && f.len >= a.len * 1.5 && !f.xHunt && !f.xGulp), run(a, c) { let big = near(a, c.fish.filter(f => f.len >= a.len * 1.5 && !f.xHunt && !f.xGulp))[0]; if (!big) return null; if (d3(a, big) > 150 || Math.random() < .3) { const alt = c.fish.filter(f => f.len >= a.len * 1.5 && !f.xHunt && !f.xGulp && !V8.inView(f)).sort(() => Math.random() - .5)[0]; if (alt) { big = alt; V8.fetch(a, big); } } V8.clr(big); V8.clr(a); return V8.startHunt(big, { ag: a }, true, { escP: .45 }) ? a : null; } };
+E.prey = { label: 'Hunted — being chased', big: true, ok: (a, c) => c.fish.some(f => f !== a && f.len >= a.len * 1.3 && !f.xHunt && !f.xGulp), run(a, c) { let big = near(a, c.fish.filter(f => f.len >= a.len * 1.3 && !f.xHunt && !f.xGulp))[0]; if (!big) return null; if (d3(a, big) > 150 || Math.random() < .3) { const alt = c.fish.filter(f => f.len >= a.len * 1.3 && !f.xHunt && !f.xGulp && !V8.inView(f)).sort(() => Math.random() - .5)[0]; if (alt) { big = alt; V8.fetch(a, big); } } V8.clr(big); V8.clr(a); return V8.startHunt(big, { ag: a }, true, { escP: .45 }) ? a : null; } };
 
 E.schooling = { label: 'Schooling together', big: false, ok: () => true, run(a, c) {
   const mates = near(a, c.fish.filter(f => f.key === a.key && !f.xHunt && !f.xScr)).slice(0, 7); if (!mates.length) return a;
@@ -113,7 +113,7 @@ E.sleepy = { label: 'Sleepy', big: false, ok: () => true, run(a, c) { const T = 
 
 E.idle = { label: 'Idle — hovering', big: false, ok: () => true, run(a) { V8.scr(a, 'idle', rr(7, 10), (p, dt, s) => { const st = s.st; st.k = (st.k || 0) + dt; if (st.y === undefined) st.y = p.y; p.speed *= .94; const ang = p.yaw + Math.sin(st.k * .35) * .5; aim(p, p.x + Math.sin(ang) * a.len, st.y + Math.sin(st.k * .8) * .6, p.z + Math.cos(ang) * a.len, .1); }); return a; } };
 
-E.belly = { label: 'Under a bigger fish', big: true, ok: (a, c) => c.fish.some(f => f !== a && f.len >= a.len * 1.8 && !f.xHunt), run(a, c) { const b = near(a, c.fish.filter(f => f.len >= a.len * 1.8 && !f.xHunt))[0]; if (!b) return null; V8.fetch(a, b); a.xSafe = b;
+E.belly = { label: 'Under a bigger fish', big: true, ok: (a, c) => c.fish.some(f => f !== a && f.len >= a.len * 1.3 && !f.xHunt), run(a, c) { const b = near(a, c.fish.filter(f => f.len >= a.len * 1.3 && !f.xHunt))[0]; if (!b) return null; V8.fetch(a, b); a.xSafe = b;
   bigS(a, 'belly', 16, (p, dt, s) => { if (b.dead) return true; const f = fwd(b), off = (a.len + b.len) * .3 + 1, x = b.x - f.x * b.len * .12, y = b.y - off, z = b.z - f.z * b.len * .12, d = d3(p, { x, y, z }); aimSafe(p, x + f.x * 2, y, z + f.z * 2, clamp(.8 + d / (p.len * 3), .8, 2.2)); }, p => { p.xSafe = null; }); return a; } };
 
 E.race = { label: 'Race!', big: true, ok: (a, c) => c.fish.some(f => f !== a && f.len > a.len * .5 && f.len < a.len * 2 && !f.xHunt), run(a, c) {

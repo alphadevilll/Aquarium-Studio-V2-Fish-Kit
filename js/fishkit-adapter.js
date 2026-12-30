@@ -76,7 +76,12 @@
       actor.yaw = actor._aqYaw; // Sim owns the path; FishActor owns the body/fins.
       // Reuse the drive object; allocating one object per fish on every render frame
       // creates avoidable garbage-collection pressure.
-      actor._aqDrive.speed = Math.max(0, agent.speed) / 100;
+      // Tail-beat rate follows speed; ease it and soft-cap it so sprints never look mechanical.
+      const lenCm = Math.max(1, agent.len), bls = Math.max(0, agent.speed) / lenCm;
+      const soft = bls < 1 ? bls : Math.min(1.7, 1 + (bls - 1) * .25);
+      const wantAnim = soft * THREE.MathUtils.clamp(Math.pow(25 / lenCm, .3), .65, 1) * lenCm / 100;
+      actor._aqSpd = actor._aqSpd === undefined ? wantAnim : actor._aqSpd + (wantAnim - actor._aqSpd) * (1 - Math.exp(-safeDt * 2.5));
+      actor._aqDrive.speed = actor._aqSpd;
       actor._aqDrive.turnRate = actor._aqTurnRate;
       actor.drive = actor._aqDrive;
       // Update geometry scale only when the user actually changes fish length.
@@ -96,9 +101,9 @@
       actor._aqTargetPosition.set(px, py, pz);
       actor._aqPosition.copy(actor._aqTargetPosition);
       actor.object.position.copy(actor._aqPosition);
-      const wantedMotion = agent.anim || (settings.fishKitMotion && settings.fishKitMotion !== 'auto')
-        ? (agent.anim || settings.fishKitMotion)
-        : (agent.state === 'rest' || agent.speed < 0.05 ? 'hover' : 'swim');
+      const forced = agent.anim && agent.anim !== 'auto' ? agent.anim : (settings.fishKitMotion && settings.fishKitMotion !== 'auto' ? settings.fishKitMotion : null);
+      const still = actor._aqLastMotion === 'hover' ? agent.speed < lenCm * .3 : agent.speed < lenCm * .1;
+      const wantedMotion = forced || (agent.state === 'rest' || still ? 'hover' : 'swim');
       if (wantedMotion !== actor._aqLastMotion) {
         actor.setMotion(wantedMotion);
         actor._aqLastMotion = wantedMotion;
@@ -116,6 +121,24 @@
         // Keep externally controlled yaw exact even on render frames with no animation tick.
         actor.yaw = actor._aqYaw;
       }
+      this.attitude(actor, agent, safeDt);
+    },
+    /* nose up/down and rolls: applied about the fish's own axes on top of the model's orientation fix */
+    attitude(actor, agent, dt) {
+      const k = 1 - Math.exp(-dt * 7), wrapR = a => Math.atan2(Math.sin(a), Math.cos(a));
+      const pitch = THREE.MathUtils.clamp(agent.pitch || 0, -1.2, 1.2) * .85;
+      const roll = agent.xRollOn || agent.xPilot || agent.xChew > 0 ? agent.roll || 0 : 0;
+      actor._aqPitch = (actor._aqPitch || 0) + (pitch - (actor._aqPitch || 0)) * k;
+      actor._aqRoll = (actor._aqRoll || 0) + wrapR(roll - (actor._aqRoll || 0)) * k;
+      const cy = actor.object.userData.cy || 0, head = actor._aqYaw + cy, tq = this._tq || (this._tq = new THREE.Quaternion()), ax = this._ax || (this._ax = new THREE.Vector3());
+      const spin = actor._aqRoll + (agent.xSpin || 0);
+      const out = this._oq || (this._oq = new THREE.Quaternion());
+      out.setFromAxisAngle(ax.set(0, 1, 0), head);
+      out.multiply(tq.setFromAxisAngle(ax.set(1, 0, 0), -actor._aqPitch));
+      out.multiply(tq.setFromAxisAngle(ax.set(0, 0, 1), spin));
+      out.multiply(tq.setFromAxisAngle(ax.set(0, 1, 0), -head));
+      const cfg = actor.object.userData.cfgQ; if (cfg) out.multiply(cfg);
+      actor.object.quaternion.copy(out);
     },
     setTint(actor, hex) {
       if (!actor) return;
@@ -134,7 +157,10 @@
     applyOrientation(actor, cfg) {
       const c = cfg || {};
       actor.object.rotation.order = 'YXZ';
-      actor.object.rotation.set(0, c.yaw || 0, c.upright ? Math.PI : 0);
+      const e = new THREE.Euler(0, c.yaw || 0, c.upright ? Math.PI : 0, 'YXZ');
+      actor.object.userData.cy = c.yaw || 0;
+      actor.object.userData.cfgQ = new THREE.Quaternion().setFromEuler(e);
+      actor.object.quaternion.copy(actor.object.userData.cfgQ);
     },
     setOrientation(id, key, value) {
       const c = this.orientations[id] || (this.orientations[id] = { yaw: 0, upright: false });

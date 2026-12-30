@@ -14,7 +14,7 @@ class Sim {
   }
   setTank(t) { this.tank = t; for (const a of this.agents) this.fit(a); }
   setObstacles(list) {
-    this.obstacles = list || []; this._obsGrid.clear(); this._maxObstacleRadius = 0;
+    this.obstacles = list || []; this._obsGrid.clear(); this._maxObstacleRadius = 0; this._vox = null; this._voxDirty = true;
     const c = this._obsCell;
     for (const o of this.obstacles) {
       this._maxObstacleRadius = Math.max(this._maxObstacleRadius, o.r || 0);
@@ -125,7 +125,7 @@ class Sim {
       const dx = a.x - o.x, dy = a.y - o.y, dz = a.z - o.z;
       const R = o.r + L, d2 = dx * dx + dy * dy + dz * dz;
       if (d2 < R * R) {
-        const d = Math.sqrt(d2) || 1e-3, k = (R - d) / d;
+        const d = Math.sqrt(d2) || 1e-3, k = (R - d) / d * (d < R * .6 ? 1 : .3);
         a.x += dx * k; a.y += dy * k; a.z += dz * k;
       }
     }
@@ -165,7 +165,7 @@ class Sim {
       const pt = clamp(Math.asin(clamp(Dy / dl, -1, 1)), -maxP, maxP);
       a.pitch += clamp(pt - a.pitch, -rate * dt * .7, rate * dt * .7);
     }
-    const ap = clamp(dyaw, -rate * dt, rate * dt); a.yaw = wrap(a.yaw + ap);
+    a.w = (a.w || 0) + (clamp(dyaw * 1.8, -rate, rate) - (a.w || 0)) * Math.min(1, dt * 4.5); const ap = a.w * dt; a.yaw = wrap(a.yaw + ap);
     a.pendDyaw = dyaw; return ap;
   }
   /** wall / floor / ceiling / decor avoidance in `out` (roughly unit length when something is close) */
@@ -185,38 +185,66 @@ class Sim {
         const top = T.waterY - cl; if (py > top) out.y -= clamp((py - top) / cl, 0, 1.5) * wt;
       }
     }
+    if (this._voxDirty) this.buildVox();
+    if (this._vox) this.avoidVox(a, hx, hy, hz, la, out, flat);
     const ax = a.x + hx * la * .6, ay = a.y + hy * la * .6, az = a.z + hz * la * .6;
     const candidates = this.nearbyObstacles(ax, ay, az, la + L * 3 + 65);
     for (const o of candidates) {
-      if (o.soft) continue;
+      if (o.soft || (this._vox && o.obj)) continue;   // real meshes are covered by the grid above
       const dx = ax - o.x, dy = flat ? 0 : ay - o.y, dz = az - o.z, R = o.r + L * .7 + 3, d = Math.hypot(dx, dy, dz);
       if (d >= R * 1.5 || d <= 1e-4) continue;
-      let blocked = true;
-      // A bounding sphere alone falsely blocks arches, loops and hollow decorations.
-      // When a real mesh is available, test the forward corridor against its triangles.
-      if (o.obj && typeof THREE !== 'undefined' && THREE.Raycaster) {
-        try {
-          // Only ray-test a mesh when its bounding sphere overlaps the fish's forward
-          // corridor. Reuse the Raycaster hit array to avoid per-obstacle allocations.
-          const forward = -(dx * hx + dy * (flat ? 0 : hy) + dz * hz);
-          const lateral2 = Math.max(0, dx * dx + dy * dy + dz * dz - forward * forward);
-          const corridor = o.r + L * .7 + 3;
-          if (forward > 0 && forward < la + L * 2 && lateral2 < corridor * corridor) {
-            this._ray ||= new THREE.Raycaster(); this._rayOrigin ||= new THREE.Vector3(); this._rayDir ||= new THREE.Vector3();
-            this._rayHits ||= [];
-            this._rayOrigin.set(a.x, a.y, a.z); this._rayDir.set(hx, flat ? 0 : hy, hz).normalize();
-            this._ray.set(this._rayOrigin, this._rayDir); this._ray.far = Math.max(la + L * 2, 12);
-            this._rayHits.length = 0;
-            this._ray.intersectObject(o.obj, true, this._rayHits);
-            blocked = this._rayHits.length > 0 && this._rayHits[0].distance < this._ray.far;
-          } else {
-            blocked = false;
-          }
-        } catch (_) { blocked = true; }
-      }
-      if (blocked) { const st = (1 - d / (R * 1.5)) * 2.2; out.x += dx / d * st; out.y += dy / d * st; out.z += dz / d * st; }
+      const st = (1 - d / (R * 1.5)) * 2.2; out.x += dx / d * st; out.y += dy / d * st; out.z += dz / d * st;
     }
     return out;
+  }
+  /** coarse occupancy grid of the solid decor (rocks, wood, props). Built once per layout change, then each fish
+      only looks up a few cells, so arches and branches still work without testing triangles every step. */
+  buildVox() {
+    this._voxDirty = false; this._vox = null; const T = this.tank;
+    if (typeof THREE === 'undefined' || !THREE.Vector3) return;
+    const objs = [...new Set(this.obstacles.filter(o => !o.soft && o.obj && o.obj.traverse).map(o => o.obj))];
+    if (!objs.length) return;
+    const cell = clamp(Math.max(T.w, T.d, T.h) / 36, 2.2, 40), x0 = -T.A - cell * 2, y0 = -cell * 4, z0 = -T.B - cell * 2;
+    const nx = Math.ceil((T.w + cell * 4) / cell) + 1, ny = Math.ceil((T.h + cell * 8) / cell) + 1, nz = Math.ceil((T.d + cell * 4) / cell) + 1;
+    const data = new Uint8Array(nx * ny * nz);
+    const mark = (x, y, z) => { const i = Math.floor((x - x0) / cell), j = Math.floor((y - y0) / cell), k = Math.floor((z - z0) / cell); if (i >= 0 && j >= 0 && k >= 0 && i < nx && j < ny && k < nz) data[i + nx * (j + ny * k)] = 1; };
+    const p = new THREE.Vector3(), q = new THREE.Vector3(), r = new THREE.Vector3();
+    for (const obj of objs) {
+      obj.updateWorldMatrix(true, true);
+      obj.traverse(m => {
+        const g = m.isMesh && m.geometry, P = g && g.attributes && g.attributes.position; if (!P) return;
+        const full = m.userData.lod && m.userData.lod.full, G = full || g, V = G.attributes.position, I = G.index;
+        const tris = ((I ? I.count : V.count) / 3) | 0, stride = Math.max(1, Math.floor(tris / 2500));
+        for (let t = 0; t < tris; t += stride) {
+          const ia = I ? I.getX(t * 3) : t * 3, ib = I ? I.getX(t * 3 + 1) : t * 3 + 1, ic = I ? I.getX(t * 3 + 2) : t * 3 + 2;
+          p.fromBufferAttribute(V, ia).applyMatrix4(m.matrixWorld); q.fromBufferAttribute(V, ib).applyMatrix4(m.matrixWorld); r.fromBufferAttribute(V, ic).applyMatrix4(m.matrixWorld);
+          const e = Math.max(p.distanceTo(q), p.distanceTo(r), q.distanceTo(r)), n = Math.min(8, Math.ceil(e / cell));
+          if (n <= 1) { mark(p.x, p.y, p.z); mark(q.x, q.y, q.z); mark(r.x, r.y, r.z); continue; }
+          for (let u = 0; u <= n; u++) for (let v = 0; u + v <= n; v++) { const a = u / n, b = v / n, c = 1 - a - b; mark(p.x * c + q.x * a + r.x * b, p.y * c + q.y * a + r.y * b, p.z * c + q.z * a + r.z * b); }
+        }
+      });
+    }
+    this._vox = { data, cell, x0, y0, z0, nx, ny, nz };
+  }
+  avoidVox(a, hx, hy, hz, la, out, flat) {
+    const V = this._vox, c = V.cell, L = a.len, rad = Math.max(L * .55, c * .9) + c * .5, span = Math.ceil(rad / c), st = Math.max(1, Math.ceil(span / 2));
+    const reach = [L * .35, Math.max(L, la * .5), la], wt = [3.2, 2.2, 1.2];
+    for (let s = 0; s < 3; s++) {
+      const px = a.x + hx * reach[s], py = a.y + (flat ? L * .2 : hy * reach[s]), pz = a.z + hz * reach[s];
+      const ci = Math.floor((px - V.x0) / c), cj = Math.floor((py - V.y0) / c), ck = Math.floor((pz - V.z0) / c);
+      let sx = 0, sy = 0, sz = 0, mx = 0;
+      for (let k = ck - span; k <= ck + span; k += st) { if (k < 0 || k >= V.nz) continue;
+        for (let j = cj - span; j <= cj + span; j += st) { if (j < 0 || j >= V.ny) continue;
+          for (let i = ci - span; i <= ci + span; i += st) { if (i < 0 || i >= V.nx || !V.data[i + V.nx * (j + V.ny * k)]) continue;
+            const dx = px - (V.x0 + (i + .5) * c), dy = py - (V.y0 + (j + .5) * c), dz = pz - (V.z0 + (k + .5) * c), d = Math.hypot(dx, dy, dz);
+            if (d >= rad) continue; const w = 1 - d / rad, id = 1 / Math.max(d, .2);
+            sx += dx * id * w; sy += dy * id * w; sz += dz * id * w; if (w > mx) mx = w; } } }
+      if (!mx) continue;
+      let l = Math.hypot(sx, sy, sz); if (l < 1e-4) { sx = -hz; sy = .6; sz = hx; l = Math.hypot(sx, sy, sz) || 1; }
+      sx /= l; sy /= l; sz /= l; const f = Math.min(1, mx * 1.6) * wt[s];
+      let tx = -sz, tz = sx; if (hx * tx + hz * tz < 0) { tx = -tx; tz = -tz; }   // slide around rather than stop dead
+      out.x += (sx + tx * .6) * f; out.z += (sz + tz * .6) * f; if (!flat) out.y += sy * f;
+    }
   }
   swim(a, dt, act) {
     const T = this.tank, pf = a.prof, L = a.len, P = this.params, cp = Math.cos(a.pitch), hx = Math.sin(a.yaw) * cp, hy = Math.sin(a.pitch), hz = Math.cos(a.yaw) * cp;
@@ -303,7 +331,10 @@ class Sim {
     a.roll += (clamp(-ap / dt * .12, -.45, .45) * (pf.flat ? .4 : 1) - a.roll) * Math.min(1, dt * 4);
     const cp2 = Math.cos(a.pitch);
     a.x += Math.sin(a.yaw) * cp2 * a.speed * dt; a.y += Math.sin(a.pitch) * a.speed * dt; a.z += Math.cos(a.yaw) * cp2 * a.speed * dt;
-    T.clampPoint(a, pad, L * .2 + 1.2);
+    this.easeInside(a, pad, L * .2 + 1.2, dt);
+  }
+  easeInside(a, pad, yp, dt) {
+    const T = this.tank, x = a.x, y = a.y, z = a.z, k = Math.min(1, dt * 2.5); T.clampPoint(a, pad, yp); a.x = x + (a.x - x) * k; a.y = y + (a.y - y) * k; a.z = z + (a.z - z) * k; T.clampPoint(a, Math.min(pad, a.len * .15 + .5), Math.min(yp, 1));
   }
   /** shared 2D walker for crawlers and surface floaters */
   walk(a, dt, act, onFloor, floorOnlyFood) {
