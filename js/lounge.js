@@ -58,7 +58,7 @@ function builder(lights, amb) {
     add(geo, color, x, y, z, o = {}) {
       const g = geo.index ? geo.toNonIndexed() : geo, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv;
       M.compose(new V(x, y, z), Q.setFromEuler(E.set(o.rx || 0, o.ry || 0, o.rz || 0)), new V(o.sx || 1, o.sy || 1, o.sz || 1)); nm.getNormalMatrix(M);
-      const key = o.map ? o.map.uuid : 'flat'; let b = bins.get(key); if (!b) bins.set(key, b = { map: o.map || null, p: [], c: [], u: [] });
+      const key = o.map ? o.map.uuid : 'flat'; let b = bins.get(key); if (!b) bins.set(key, b = { map: o.map || null, alpha: !!o.alpha, p: [], c: [], u: [] });
       const base = C(color), em = o.emit;
       for (let i = 0; i < P.count; i++) {
         p.fromBufferAttribute(P, i).applyMatrix4(M); n.fromBufferAttribute(N, i).applyMatrix3(nm).normalize();
@@ -78,7 +78,7 @@ function builder(lights, amb) {
     build(G) {
       for (const b of bins.values()) {
         const g = new T3.BufferGeometry(); g.setAttribute('position', new T3.Float32BufferAttribute(b.p, 3)); g.setAttribute('color', new T3.Float32BufferAttribute(b.c, 3)); if (b.map) g.setAttribute('uv', new T3.Float32BufferAttribute(b.u, 2)); g.computeBoundingSphere();
-        const m = new T3.MeshBasicMaterial({ vertexColors: true, map: b.map, fog: false, toneMapped: false }); const mesh = new T3.Mesh(g, m); mesh.matrixAutoUpdate = false; G.add(mesh);
+        const m = new T3.MeshBasicMaterial({ vertexColors: true, map: b.map, fog: false, toneMapped: false, alphaTest: b.alpha ? .5 : 0 }); const mesh = new T3.Mesh(g, m); mesh.matrixAutoUpdate = false; G.add(mesh);
       }
     }
   };
@@ -106,7 +106,7 @@ function glow(G, color, size, x, y, z, op, flat) {
 /* ------------------------------------------------------------ the room */
 function lounge(scene, G, t, S) {
   seed = 7;
-  const fy = -S.standH, k = clamp(Math.max(t.w / 190, t.h / 110), 1, 3.6);
+  const fy = -S.standH, k = Math.max(1, t.w / 190, t.h / 110, t.d / 150);
   const R = new T3.Group(); R.position.y = fy; R.scale.setScalar(k); G.add(R);
   const sh = Math.max(20, S.standH) / k, tw = t.w / k, td = t.d / k, th = t.h / k;
   const back = -(td / 2 + 125), W = 430, H = 300, front = Math.max(560, td / 2 + 420);
@@ -187,14 +187,23 @@ function lounge(scene, G, t, S) {
   glow(R, '#ffab55', 150, sb - 10, 57, back + 40.5, .2, true); glow(R, '#ffab55', 190, 124, 1.9, back + 70, .16, true);
   glow(R, '#ffe2bd', Math.max(tw, td) * 2.6 + 80, 0, .7, td * .5 + 14, .1, true);
 
-  // slim light bar hanging above the tank (in tank units, not room units)
+  lightBar(G, t, S, H * k);
+}
+
+/* slim light bar above the tank: hung from the ceiling indoors, on two slim legs outdoors (in tank units) */
+function lightBar(G, t, S, ceil) {
   const bar = new T3.Group(), yb = t.h + Math.max(9, t.h * .24);
   const dark = new T3.MeshBasicMaterial({ color: 0x0c0b0a, fog: false, toneMapped: false }), lit = new T3.MeshBasicMaterial({ color: C('#fff1d8'), fog: false, toneMapped: false });
   const bw = t.w * .84, bd = clamp(t.d * .22, 4, 30);
   const top = new T3.Mesh(box(bw, 1.6, bd), dark); top.position.y = yb; bar.add(top);
   const led = new T3.Mesh(box(bw * .97, .35, bd * .8), lit); led.position.y = yb - .95; bar.add(led);
   const edge = new T3.Mesh(box(bw * .97, .25, .25), lit); edge.position.set(0, yb - .55, bd / 2 + .05); bar.add(edge);
-  for (const s of [-1, 1]) { const wire = new T3.Mesh(cyl(.14, .14, H * k - yb - S.standH, 4), dark); wire.position.set(s * bw * .42, yb + (H * k - yb - S.standH) / 2, 0); bar.add(wire); }
+  for (const s of [-1, 1]) {
+    const len = ceil ? ceil - yb - S.standH : yb - t.h, wire = new T3.Mesh(cyl(ceil ? .14 : .45, ceil ? .14 : .45, len, 6), dark);
+    wire.position.set(s * (ceil ? bw * .42 : bw * .5 - .6), ceil ? yb + len / 2 : yb - len / 2, ceil ? 0 : -t.d * .46); bar.add(wire);
+    if (!ceil) { const arm = new T3.Mesh(box(.9, .9, t.d * .46), dark); arm.position.set(s * (bw * .5 - .6), yb, -t.d * .23); bar.add(arm); }
+  }
+  bar.userData.sharp = true; bar.traverse(o => o.userData.sharp = true);
   if (!t.curved) G.add(bar);
 }
 
@@ -203,10 +212,12 @@ const buildRoom = A.buildRoom;
 A.buildRoom = function (kind, scene, G, tank, S) {
   if (kind !== 'lounge') return buildRoom.apply(this, arguments);
   scene.dayMats = [];
-  if (tank.w > 900 || tank.d > 600 || tank.h > 400) return false;
   try { lounge(scene, G, tank, S); } catch (e) { A.fail(e); return false; }
   return true;
 };
+
+A.kit = { builder, soft, box, cyl, plane, glow, tex, wood, stone, herringbone, lightBar };
+A.LOOKS = { lounge: { bg: '#15110e', fill: '#ffe4c4', fillK: .7, sky: '#f6f0e6', ground: '#7a6550' } };
 
 /* ------------------------------------------------------------ cabinet */
 function cabinet(scene, G) {
@@ -255,13 +266,13 @@ function cabinet(scene, G) {
 const SP = A.Scene.prototype, stand = SP.buildStand, fit = SP.fit;
 SP.fit = function () {   // look slightly down on the tank, as you would standing in the room
   fit.call(this);
-  if (this.immersive() || !this.S || this.S.room !== 'lounge') return;
+  if (this.immersive() || !this.S || !A.LOOKS[this.S.room]) return;
   const tg = this.ctl.target, d = this.cam.position.distanceTo(tg), el = .23;
   this.cam.position.set(tg.x, tg.y + Math.sin(el) * d, tg.z + Math.cos(el) * d); this.ctl.update();
 };
 SP.buildStand = function (G) {
   const S = this.S, t = this.tank;
-  if (S.room === 'lounge' && ['walnut', 'black', 'white', 'oak'].includes(S.stand) && t.w <= 700 && S.standH > 12) return cabinet(this, G);
+  if (A.LOOKS[S.room] && ['walnut', 'black', 'white', 'oak'].includes(S.stand) && t.w <= 700 && S.standH > 12) return cabinet(this, G);
   return stand.call(this, G);
 };
 
@@ -282,9 +293,9 @@ A.relook = st => {
 const look = SP.look, update = SP.update, frame = SP.buildFrame;
 SP.look = function () {
   look.call(this);
-  const S = this.S; if (!S || S.room !== 'lounge' || this.immersive()) return;
-  this.fill.color.set('#ffe4c4'); this.fill.intensity *= .7; this.hemi.color.set('#f6f0e6'); this.hemi.groundColor.set('#7a6550');
-  if (S.hdBackdrop === 'scene' || !S.hd) this.sc.background = this.loungeBg || (this.loungeBg = C('#15110e'));
+  const S = this.S, L = S && A.LOOKS[S.room]; if (!L || this.immersive()) return;
+  this.fill.color.set(L.fill); this.fill.intensity *= L.fillK; this.hemi.color.set(L.sky); this.hemi.groundColor.set(L.ground);
+  if (S.hdBackdrop === 'scene' || !S.hd) { const c = this.roomBg || (this.roomBg = C('#000')); c.set(L.bg); this.sc.background = c; }
 };
 SP.update = function () {   // from outside the glass the water stays clear; murk settings still thicken it
   const r = update.apply(this, arguments), f = this.sc.fog;

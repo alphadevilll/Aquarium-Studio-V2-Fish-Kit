@@ -381,7 +381,7 @@ class Scene {
   /* ------------------------------------------------------------- the picture, with an optional soft background */
   /** the room is layer 1, everything in and under the tank stays on layer 0; lamps light both */
   splitLayers() {
-    this.envG.traverse(o => { if (o.isMesh || o.isPoints || o.isSprite || o.isLine) o.layers.set(1); });
+    this.envG.traverse(o => { if (!o.userData.sharp && (o.isMesh || o.isPoints || o.isSprite || o.isLine)) o.layers.set(1); });
     this.sc.traverse(o => { if (o.isLight) o.layers.enableAll(); });
   }
   drawScene(rd) {
