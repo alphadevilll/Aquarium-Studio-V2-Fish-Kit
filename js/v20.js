@@ -302,7 +302,7 @@ V8.v20 = function () {
     }
     if (msg && (force || S.cam !== 'free')) App.toast('🎬 ' + msg);
   };
-  const selOpen = () => !!document.querySelector('#ux-sheet.open[data-mode=sel]');
+  const selOpen = () => !!document.querySelector('#L.open[data-mode=sel]');
   const watchFish = ag => { App.followId = ag.id; App.selAgent = ag; App.rigT = 0; App.sel = { type: 'fish', agent: ag, entry: ag.entry }; if (selOpen()) App.emit('selection', App.sel); };
   App.rigPick = function () { if (self.pilot) return; const live = sim.agents.filter(x => !x.dead && !x.xGulp && x.id !== this.followId), sw = live.filter(x => x.kind === 'swimmer'); if (live.length) watchFish(pick(sw.length ? sw : live)); };
   const hist = [];

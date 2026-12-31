@@ -163,7 +163,7 @@ function open(mode, size) {
 }
 function close(fromSel) {
   const was = state.mode; state.mode = null; sheet.classList.remove('open', 'full'); sheet.style.height = ''; for (const k in dock) dock[k].classList.remove('on'); document.body.classList.remove('ux-open');
-  if (was === 'sel' && !fromSel && App.sel) App.select(null); if (document.activeElement && sheet.contains(document.activeElement)) document.activeElement.blur(); frame();
+  if (was === 'sel' && !fromSel && App.sel) { if (App.sel.type === 'fish' && V8.tagShow) { App.sel.edit = false; V8.tagShow({ type: 'fish', agent: App.sel.agent, tap: true }); } else App.select(null); } if (document.activeElement && sheet.contains(document.activeElement)) document.activeElement.blur(); frame();
 }
 /* keep the tank in the part of the screen that the menus leave free */
 function frame() {
@@ -417,7 +417,7 @@ V8.ux = function () {
   const pad = h('div', { id: 'mpad' }, h('div', { class: 'cl' }, pb('↓', 'q', 1, 'Down'), pb('▲', 'w', 1, 'Forward'), pb('↑', 'e', 1, 'Up'), pb('◀', 'a', 1, 'Left'), pb('▼', 's', 1, 'Back'), pb('▶', 'd', 1, 'Right')), h('div', { class: 'cl' }, pb('⟲', 'ArrowLeft', 1, 'Turn left'), pb('＋', 'ArrowUp', 1, 'Bigger'), pb('⟳', 'ArrowRight', 1, 'Turn right'), pb('⌫', 'Delete', 0, 'Delete'), pb('−', 'ArrowDown', 1, 'Smaller'), pb('✓', 'Enter', 0, 'Confirm')));
   B.append(pad); V8.pad = on => { pad.classList.toggle('on', on === undefined ? !pad.classList.contains('on') : !!on); B.classList.toggle('ux-pad', pad.classList.contains('on')); };
   V8.more = on => { if (on === false) close(); else open('more'); };
-  V8.sheet = (w, a) => { if (a === 'close') close(); else open(w === 'R' ? 'sel' : 'tank'); }; V8.shift = frame; V8.state = state;
+  V8.sheet = (w, a) => { if (a === 'close') close(); else if (w !== 'R') open('tank'); else if (!(App.sel && App.sel.type === 'fish')) open('sel'); }; V8.shift = frame; V8.state = state;
 
   /* ---- redraw only what is on screen (menus rebuilt while hidden were a source of stutter) ---- */
   const inner = UI.render.bind(UI);
@@ -438,7 +438,11 @@ V8.ux = function () {
   const em = App.emit.bind(App); App.emit = function (ev, ...a) { if (ev === 'stock' || ev === 'decor') { const tab = UI.tab; UI.tab = '_'; em(ev, ...a); UI.tab = tab; later(); return; } return em(ev, ...a); };
 
   /* selection opens the inspector */
-  const oi = UI.inspect.bind(UI); UI.inspect = function (s) { const top = body.scrollTop; oi(s); if (s) { if (state.mode !== 'sel') open('sel', 'half'); else { selPage(); body.scrollTop = top; } } else if (state.mode === 'sel') close(true); };
+  const oi = UI.inspect.bind(UI); UI.inspect = function (s) {
+    const editing = state.mode === 'sel' && state.selType === 'f';
+    if (s && s.type === 'fish' && !s.edit && !editing && V8.tagShow) { if (state.mode === 'sel' || (s.tap && state.mode)) close(true); V8.tagShow(s); return; }
+    if (V8.tagShow && (!s || s.type !== 'fish')) V8.tagShow(s);
+    const top = body.scrollTop; oi(s); if (s) { if (state.mode !== 'sel') open('sel', 'half'); else { selPage(); body.scrollTop = top; } } else if (state.mode === 'sel') close(true); };
 
   /* ---- live status ---- */
   const tick = () => {
@@ -506,7 +510,6 @@ body.ux{--acc:#6fe7c8;--tx:#eaf6f5;--mut:#9ebcc0;--ln:rgba(160,230,220,.16);--gl
 #ux-followpill{display:none;position:fixed;z-index:6;left:8px;right:8px;top:calc(max(8px,env(safe-area-inset-top)) + 48px);margin:0 auto;max-width:380px;align-items:center;gap:6px;background:var(--glass);border:1px solid var(--acc);border-radius:28px;padding:4px 4px 4px 14px}
 #ux-followpill span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ux #ux-followpill button{min-height:38px;border-radius:20px;padding:6px 12px}
-.ux.ux-following #ux-followpill{display:flex}
 /* sheet */
 .ux #L{position:fixed;z-index:8;left:0;right:0;top:auto;bottom:calc(var(--dockh) + env(safe-area-inset-bottom));width:auto!important;height:50%;max-height:calc(100% - 56px - var(--dockh));display:flex;flex-direction:column;background:var(--glass);border:0;border-top:1px solid var(--ln);border-radius:22px 22px 0 0;overflow:hidden;transform:translateY(calc(100% + var(--dockh) + 40px));visibility:hidden;transition:transform .2s ease,height .2s ease,visibility 0s linear .2s}
 .ux #L.open{transform:none;visibility:visible;transition:transform .2s ease,height .2s ease}

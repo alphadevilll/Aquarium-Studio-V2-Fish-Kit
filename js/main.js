@@ -54,7 +54,7 @@ const App = A.App = {
     let el = this._lab; if (!el) { el = this._lab = document.createElement('div'); el.className = 'tag'; document.body.appendChild(el); }
     const s = this.sel, sc = this.scene; if (!s || document.body.classList.contains('hide-ui') || document.body.classList.contains('zen') || (this.S.cam === 'fpv')) { el.style.display = 'none'; return; }
     const v = this._v3 || (this._v3 = new THREE.Vector3()); let txt;
-    if (s.type === 'fish') { const a = s.agent, it = this.lib.fishItem(a.key); v.set(a.x, a.y + a.len * .55 + 1.5, a.z); txt = (it ? it.label : a.key) + ' · ' + a.len.toFixed(0) + ' cm'; }
+    el.classList.toggle('fishsel', s.type === 'fish'); if (s.type === 'fish') { const a = s.agent, it = this.lib.fishItem(a.key); v.set(a.x, a.y + a.len * .55 + 1.5, a.z); txt = (it ? it.label : a.key) + ' · ' + a.len.toFixed(0) + ' cm'; }
     else { const d = s.rec; v.set(d.obj.position.x, d.obj.position.y + d.h * (d.it.s || 1) + 2, d.obj.position.z); txt = d.item.label; }
     v.project(sc.cam); if (v.z > 1) { el.style.display = 'none'; return; }
     el.style.display = 'block'; el.textContent = txt; el.style.left = ((v.x * .5 + .5) * innerWidth) + 'px'; el.style.top = ((-v.y * .5 + .5) * innerHeight) + 'px';
@@ -262,7 +262,7 @@ const App = A.App = {
       if (!down) return; const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y); down = null; if (moved > 5 || e.target !== cv) return;
       if (this.placing) { const p = sc.floorPoint(e, cv); if (p) this.addDecor({ key: this.placing.key, x: p.x, z: p.z, s: this.sizeFactor(this.placing) * rr(.9, 1.1) }); return; }
       const hit = sc.pick(e, cv); if (!hit) { this.select(null); return; }
-      if (hit.kind === 'decor') this.select({ type: 'decor', rec: hit.rec }); else if (hit.kind === 'fish' && hit.agent) this.select({ type: 'fish', agent: hit.agent, entry: hit.agent.entry }); });
+      if (hit.kind === 'decor') this.select({ type: 'decor', rec: hit.rec }); else if (hit.kind === 'fish' && hit.agent) this.select({ type: 'fish', agent: hit.agent, entry: hit.agent.entry, tap: true }); });
     cv.addEventListener('dblclick', e => { const p = sc.floorPoint(e, cv); if (!p) return; this.feed(p.x, p.z); });
     cv.addEventListener('contextmenu', e => { e.preventDefault(); if (this.placing) { this.placing = null; this.emit('placing'); } });
     addEventListener('keyup', e => { this.keys[e.key.toLowerCase()] = false; if (e.key === 'Shift') this.keys.shift = false; }); addEventListener('blur', () => { this.keys = {}; });
