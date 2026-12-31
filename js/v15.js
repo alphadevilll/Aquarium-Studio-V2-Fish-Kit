@@ -190,7 +190,6 @@ V8.v15 = function () {
   /* Fish tab: event controls */
   const ft = this.fishTab.bind(this); this.fishTab = function (P) { ft(P);
     P.append(h('h3', {}, 'Events'), h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: S.evLock !== false, onchange: e => { S.evLock = e.target.checked; App.dirty(); } }), ' Big events (hunt, race, mating…) finish before the camera switches fish or a new event starts'),
-      h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: S.speedFx !== false, onchange: e => { S.speedFx = e.target.checked; App.dirty(); } }), ' Motion lines from the fins'),
       h('div', { class: 'note' }, 'Tap an event to run it now on the followed / selected fish. Untick to keep it out of the automatic events.'),
       ...Object.keys(E).map(n => h('div', { class: 'g2' }, h('button', { onclick: () => self.event(true, n) }, '▶ ' + E[n].label), h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !S.evOff[n], onchange: e => { S.evOff[n] = !e.target.checked; App.dirty(); } }), ' auto'))));
   };

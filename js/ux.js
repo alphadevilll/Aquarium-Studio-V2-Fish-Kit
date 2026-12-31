@@ -109,6 +109,21 @@ function backPage() {
     h('div', { class: 'note' }, 'Only the room is affected. The tank, fish and plants stay sharp.')),
     box('Scene', pick('Room', 'room', A.ROOMS, 'tank'), pick('Back glass', 'back', BACKS, 'tank'))];
 }
+function linesCard() {
+  const S = App.S, FL = A.finLines, F = FL.get(), pct = v => Math.round(v * 100) + '%';
+  const range = (label, key, min, max) => { const out = h('output', {}, pct(F[key])); return h('div', { class: 'row' }, h('label', {}, label), h('div', { class: 'sl' }, h('input', { type: 'range', min, max, step: .05, value: F[key], 'aria-label': label, oninput: e => { const n = +e.target.value; out.textContent = pct(n); FL.set({ [key]: n }); } })), out); };
+  const check = (label, on, set) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: on, onchange: e => set(e.target.checked) }), ' ' + label);
+  const card = box('Fin motion lines',
+    check('Show motion lines', S.speedFx !== false, v => { S.speedFx = v; App.dirty(); }),
+    range('Opacity', 'op', .05, 1), range('Thickness', 'w', .3, 2.5), range('Length', 'len', .3, 2), range('Swirl', 'swirl', 0, 1.5),
+    h('div', { class: 'row s' }, h('label', {}, 'Colour'), h('select', { 'aria-label': 'Line colour', onchange: e => FL.set({ col: e.target.value }) }, ...Object.entries(FL.COL).map(([v, c]) => h('option', { value: v, selected: F.col === v }, c[0])))),
+    check('Only when swimming fast', F.fast, v => FL.set({ fast: v })),
+    h('div', { class: 'note' }, 'Which fins draw a line:'),
+    ...FL.FINS.map(([id, label]) => check(label, !F.off[id], v => FL.set({ off: Object.assign({}, FL.get().off, { [id]: !v }) }))),
+    h('button', { onclick: () => { S.speedFx = true; FL.set(Object.assign({}, FL.DEF, { off: {} })); card.replaceWith(linesCard()); } }, 'Reset lines to default'),
+    h('div', { class: 'note' }, 'Lines show on the fish you follow or tap.'));
+  return card;
+}
 function shuffle(what) { return async () => { if (V8.busy) return; V8.busy = true; try { await A.compose({ keep: what }); App.toast(what === 'decor' ? 'New fish, same decor' : 'New decor, same fish'); if (V8.saveBtn) V8.saveBtn(); } catch (e) { A.fail(e); } V8.busy = false; }; }
 function shuffleCard(tab) {
   return h('section', { class: 'ux-card ux-plain ux-shuffle', 'data-t': '' }, h('div', { class: 'ux-b' }, h('button', { class: 'pri', style: 'width:100%', onclick: tab === 'Fish' ? shuffle('decor') : shuffle('fish') }, tab === 'Fish' ? '🎲 Different fish, same tank' : '🎲 Different decor, same tank')));
@@ -185,7 +200,7 @@ function buildIndex() {
     prune(pane);
     for (const g of splitCards(pane)) { card = g.title || card; for (const n of g.nodes) for (const e of [n, ...n.querySelectorAll('label,button')]) { if (!e.matches('label,button') || e.classList.contains('pm')) continue; const t = e.textContent.replace(/\s+/g, ' ').trim(); if (t.length < 3 || t.length > 80 || seen.has(t)) continue; seen.add(t); index.push({ tab, label, card, text: t }); } }
   }
-  for (const [tab, label, text, card] of [['Gravel', 'Gravel', 'Gravel for the whole tank', ''], ['Gravel', 'Gravel', 'Hills and slopes', ''], ['Scene', 'Background', 'Background blur', ''], ['Scene', 'Background', 'Darken background', ''], ['Scene', 'Background', 'Room', ''], ['Scene', 'Background', 'Back glass', '']]) index.push({ tab, label, text, card });
+  for (const [tab, label, text, card] of [['Gravel', 'Gravel', 'Gravel for the whole tank', ''], ['Gravel', 'Gravel', 'Hills and slopes', ''], ['Scene', 'Background', 'Background blur', ''], ['Scene', 'Background', 'Darken background', ''], ['Scene', 'Background', 'Room', ''], ['Scene', 'Background', 'Back glass', ''], ['Visuals', 'Effects', 'Fin motion lines', ''], ['Visuals', 'Effects', 'Motion line opacity', '']]) index.push({ tab, label, text, card });
   UI.tab = keep; return index;
 }
 function goSetting(e) {
@@ -404,7 +419,7 @@ V8.ux = function () {
     const top = body.scrollTop;
     if (want === 'Gravel' || (want === 'Decor' && state.sub.Decor === 'gravel')) pane.replaceChildren(...gravelPage());
     else if (want === 'Scene') pane.replaceChildren(...backPage());
-    else { inner(); cardify(pane, want, SUB[want]); if ((want === 'Fish' || want === 'Decor') && state.sub[want] === 'mine') pane.prepend(shuffleCard(want)); }
+    else { inner(); cardify(pane, want, SUB[want]); if ((want === 'Fish' || want === 'Decor') && state.sub[want] === 'mine') pane.prepend(shuffleCard(want)); if (want === 'Visuals') pane.prepend(linesCard()); }
     body.scrollTop = top;
   };
   render.raw = inner; UI.render = render;

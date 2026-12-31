@@ -172,22 +172,27 @@ function rollTick(dt) { for (const a of A.App.sim.agents) { const R = a.xRoll; i
 /* ------------------------------------------------------------------ fin motion lines: thin ribbons shed from the fin tips that drift back and curl */
 const NE = 7, NH = 26, NF = 3, LIFE = .9;
 let RB = null; const trails = new Map();
+/* the viewer's own look for the lines (menu: Tank > Effects) */
+const FINS = [['tailTop', 'Tail, upper tip'], ['tailBot', 'Tail, lower tip'], ['left', 'Left side fin'], ['right', 'Right side fin'], ['top', 'Top (dorsal) fin'], ['anal', 'Bottom (anal) fin'], ['belly', 'Belly fins']];
+const FIN_DEF = { op: .45, w: 1, len: 1, swirl: .4, col: 'ice', fast: false, off: {} };
+const FIN_COL = { ice: ['Ice blue', .7, .9, 1], white: ['White', .92, .94, .95], gold: ['Warm gold', 1, .8, .46], aqua: ['Aqua', .42, 1, .86], rose: ['Rose', 1, .62, .78] };
+A.finLines = { FINS, DEF: FIN_DEF, COL: FIN_COL, get: () => Object.assign({}, FIN_DEF, A.App.S.fin), set(patch) { A.App.S.fin = Object.assign(this.get(), patch); A.App.dirty(); } };
 function tips(v) {
   const A_ = v.actor; if (A_._tips) return A_._tips;
   const body = A_.body || A_.mesh.root; A_.object.updateWorldMatrix(true, true); const inv = new THREE.Matrix4().copy(body.matrixWorld).invert(), M = new THREE.Matrix4(), p = V3(), pts = [];
   body.traverse(m => { if (!m.isMesh || !m.geometry || !m.geometry.attributes.position) return; const pa = m.geometry.attributes.position, st = Math.max(1, Math.floor(pa.count / 2500)); M.multiplyMatrices(inv, m.matrixWorld); for (let i = 0; i < pa.count; i += st) { p.fromBufferAttribute(pa, i).applyMatrix4(M); pts.push([p.x, p.y, p.z]); } });
   if (pts.length < 30) return null;
   const box = [0, 1, 2].map(i => [Math.min(...pts.map(q => q[i])), Math.max(...pts.map(q => q[i]))]), [bx, by, bz] = box, cx = (bx[0] + bx[1]) / 2, cy = (by[0] + by[1]) / 2, zr = bz[1] - bz[0] || 1;
-  const out = [], best = (f0, f1, score) => { let b = null, s = -1e18; for (const q of pts) { const f = (q[2] - bz[0]) / zr; if (f < f0 || f > f1) continue; const v_ = score(q[0] - cx, q[1] - cy); if (v_ > s) { s = v_; b = q; } } if (b && !out.some(o => Math.hypot(o.p[0] - b[0], o.p[1] - b[1], o.p[2] - b[2]) < zr * .09)) out.push({ p: b, tail: clamp(1 - (b[2] - bz[0]) / zr / .35, 0, 1) }); };
-  best(0, .14, (x, y) => y); best(0, .14, (x, y) => -y);                 /* tail lobes */
-  best(.35, .85, x => x); best(.35, .85, x => -x);                       /* pectorals */
-  best(.2, .8, (x, y) => y); best(.15, .7, (x, y) => -y); best(.4, .85, (x, y) => -y + Math.abs(x) * .5);
+  const out = [], best = (fin, f0, f1, score) => { let b = null, s = -1e18; for (const q of pts) { const f = (q[2] - bz[0]) / zr; if (f < f0 || f > f1) continue; const v_ = score(q[0] - cx, q[1] - cy); if (v_ > s) { s = v_; b = q; } } if (b) out.push({ fin, p: b, tail: clamp(1 - (b[2] - bz[0]) / zr / .35, 0, 1) }); };
+  best('tailTop', 0, .14, (x, y) => y); best('tailBot', 0, .14, (x, y) => -y);
+  best('left', .35, .85, x => x); best('right', .35, .85, x => -x);        /* pectorals (the head is +z) */
+  best('top', .2, .8, (x, y) => y); best('anal', .16, .46, (x, y) => -y); best('belly', .55, .82, (x, y) => -y + Math.abs(x) * .5);   /* rear and front underside */
   return A_._tips = { list: out.slice(0, NE), len: zr };
 }
 function ribInit() {
-  const n = NF * NE * NH * 2, g = new THREE.BufferGeometry(), idx = [];
+  const n = NF * NE * NH * 3, g = new THREE.BufferGeometry(), idx = [];
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-  for (let r = 0; r < NF * NE; r++) for (let i = 0; i < NH - 1; i++) { const a = (r * NH + i) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  for (let r = 0; r < NF * NE; r++) for (let i = 0; i < NH - 1; i++) { const a = (r * NH + i) * 3; for (const s of [0, 1]) idx.push(a + s, a + s + 1, a + s + 3, a + s + 1, a + s + 4, a + s + 3); }
   g.setIndex(idx);
   RB = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
   RB.frustumCulled = false; RB.renderOrder = 6; A.App.scene.fishG.add(RB);
@@ -203,6 +208,7 @@ function trailTick(dt) {
   }
   for (const id of [...trails.keys()]) if (!want.some(a => a.id === id)) trails.delete(id);
   const P = RB.geometry.attributes.position.array, Cl = RB.geometry.attributes.color.array; let o = 0;
+  const F = A.finLines.get(), C_ = FIN_COL[F.col] || FIN_COL.ice;
   for (const a of want) {
     const v = App.views.get(a.id), T_ = tips(v); if (!T_) continue;
     let tr = trails.get(a.id); if (!tr) trails.set(a.id, tr = { e: T_.list.map(() => []), acc: 0, spd: 0, t: 0, last: V3().set(a.x, a.y, a.z) });
@@ -211,30 +217,35 @@ function trailTick(dt) {
     const act = v.actor, body = act.body || act.mesh.root, L = a.len; act.object.updateWorldMatrix(false, true);
     const f = fwd(a, e3), flow = L * .35 + a.speed * .25; tr.acc += dt; tr.t += dt;
     /* a line never grows much past two body lengths, however fast the fish is */
-    const life = clamp(L * 2.4 / (a.speed * 1.25 + L * .35 + .01), .2, LIFE), emit = tr.acc >= life / (NH - 2); if (emit) tr.acc %= life / (NH - 2);
+    const life = clamp(L * 2.4 / (a.speed * 1.25 + L * .35 + .01), .2, LIFE) * F.len, emit = tr.acc >= life / (NH - 2); if (emit) tr.acc %= life / (NH - 2);
+    const shown = [];
     T_.list.forEach((tip, ei) => {
-      const q = tr.e[ei]; for (const d of q) { d.age += dt; d.x -= f.x * flow * dt; d.y -= f.y * flow * dt; d.z -= f.z * flow * dt; }
+      const q = tr.e[ei];
+      /* switched off, or sitting on top of a fin that is already drawing a line */
+      if (F.off[tip.fin] || shown.some(p => Math.hypot(p[0] - tip.p[0], p[1] - tip.p[1], p[2] - tip.p[2]) < T_.len * .09)) { q.length = 0; return; }
+      shown.push(tip.p); for (const d of q) { d.age += dt; d.x -= f.x * flow * dt; d.y -= f.y * flow * dt; d.z -= f.z * flow * dt; }
       while (q.length && q[q.length - 1].age > life) q.pop();
       e1.set(tip.p[0], tip.p[1], tip.p[2]); e1.x += Math.sin((act.phase || 0) - 1.4) * .07 * T_.len * tip.tail; body.localToWorld(e1);
-      const head = { x: e1.x, y: e1.y, z: e1.z, age: 0, ph: tr.t * 5.5 + ei * 1.7 };
+      const head = { x: e1.x, y: e1.y, z: e1.z, age: 0, ph: tr.t * 3.4 + ei * 1.7 };
       if (emit || !q.length) q.unshift(head);
       /* points along the line, curling more the older they are */
       const n = Math.min(NH, q.length + 1);
       for (let i = 0; i < NH; i++) {
-        const d = i === 0 || n < 2 ? head : q[Math.min(i, n - 1) - 1], u = d.age / life, amp = L * .09 * u * u + L * .025 * u;
-        const sw = Math.sin(d.ph + d.age * 4) * amp, sv = Math.cos(d.ph * .8 + d.age * 5) * amp * .8;
+        const d = i === 0 || n < 2 ? head : q[Math.min(i, n - 1) - 1], u = d.age / life, amp = (L * .09 * u * u + L * .025 * u) * F.swirl * 1.4;
+        const sw = Math.sin(d.ph + d.age * 2.6) * amp, sv = Math.cos(d.ph * .8 + d.age * 3.2) * amp * .8;
         pts_[i].set(d.x + f.z * sw, d.y + sv, d.z - f.x * sw);
       }
-      const W = L * .0048, str = (.1 + .34 * tr.spd) * (ei < 4 ? 1 : .65);
+      /* each line is a soft ribbon: bright in the middle, fading to nothing at both edges */
+      const W = L * .0078 * F.w, str = (F.fast ? .44 * clamp((tr.spd - .3) / .4, 0, 1) : .1 + .34 * tr.spd) * (ei < 4 ? 1 : .65) * F.op * 1.8;
       for (let i = 0; i < NH; i++) {
         const c = pts_[i]; e1.copy(pts_[Math.max(0, i - 1)]).sub(pts_[Math.min(NH - 1, i + 1)]); e2.copy(cam.position).sub(c); const cd = e2.length(); e1.cross(e2).normalize();
         const u = i / (NH - 1), live = i < n ? 1 : 0, w = W * (1 - u * .7) * Math.min(1, .35 + i * .3), al = str * Math.pow(1 - u, 1.6) * Math.min(1, i / 2) * live * ease((cd - 6) / 24);
-        P[o] = c.x + e1.x * w; P[o + 1] = c.y + e1.y * w; P[o + 2] = c.z + e1.z * w; P[o + 3] = c.x - e1.x * w; P[o + 4] = c.y - e1.y * w; P[o + 5] = c.z - e1.z * w;
-        Cl[o] = Cl[o + 3] = .7 * al; Cl[o + 1] = Cl[o + 4] = .9 * al; Cl[o + 2] = Cl[o + 5] = al; o += 6;
+        P[o] = c.x + e1.x * w; P[o + 1] = c.y + e1.y * w; P[o + 2] = c.z + e1.z * w; P[o + 3] = c.x; P[o + 4] = c.y; P[o + 5] = c.z; P[o + 6] = c.x - e1.x * w; P[o + 7] = c.y - e1.y * w; P[o + 8] = c.z - e1.z * w;
+        Cl[o] = Cl[o + 1] = Cl[o + 2] = Cl[o + 6] = Cl[o + 7] = Cl[o + 8] = 0; Cl[o + 3] = C_[1] * al; Cl[o + 4] = C_[2] * al; Cl[o + 5] = C_[3] * al; o += 9;
       }
     });
   }
-  RB.geometry.setDrawRange(0, o / 6 / NH * (NH - 1) * 6);
+  RB.geometry.setDrawRange(0, o / 9 / NH * (NH - 1) * 12);
   RB.geometry.attributes.position.needsUpdate = true; RB.geometry.attributes.color.needsUpdate = true;
 }
 
