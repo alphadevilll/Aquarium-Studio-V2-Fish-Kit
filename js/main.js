@@ -178,6 +178,8 @@ const App = A.App = {
   },
   /* ---------------------------------------------------------------- selection & interaction */
   select(s) {
+    /* some callers hand over the fish or the object itself instead of a selection */
+    if (s && !s.type) s = s.entry && s.kind ? { type: 'fish', agent: s, entry: s.entry } : s.item || s.obj ? { type: 'decor', rec: s } : null;
     { const pv = this.selAgent ? this.views.get(this.selAgent.id) : null; if (pv && !pv.fishKit) this.lib.markFish(pv, 0, false); }
     this.sel = s; this.selAgent = s && s.type === 'fish' ? s.agent : null; { const nv = this.selAgent ? this.views.get(this.selAgent.id) : null; if (nv && !nv.fishKit) this.lib.markFish(nv, this.selAgent.id, true); } if (s && s.type === 'fish' && this.followId && this.S.cam !== 'free') { this.followId = s.agent.id; this.rigFresh = true; } this.scene.select(s && s.type === 'decor' ? s.rec : null);
     this.emit('selection', s);

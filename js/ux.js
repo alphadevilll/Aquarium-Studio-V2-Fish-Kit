@@ -120,9 +120,17 @@ function linesCard() {
     check('Only when swimming fast', F.fast, v => FL.set({ fast: v })),
     h('div', { class: 'note' }, 'Which fins draw a line:'),
     ...FL.FINS.map(([id, label]) => check(label, !F.off[id], v => FL.set({ off: Object.assign({}, FL.get().off, { [id]: !v }) }))),
-    h('button', { onclick: () => { S.speedFx = true; FL.set(Object.assign({}, FL.DEF, { off: {} })); card.replaceWith(linesCard()); } }, 'Reset lines to default'),
+    h('button', { onclick: () => { S.speedFx = true; S.fin = undefined; App.dirty(); card.replaceWith(linesCard()); } }, 'Reset lines to default'),
     h('div', { class: 'note' }, 'Lines show on the fish you follow or tap.'));
   return card;
+}
+/* following: hop to another fish on a timer */
+function autoCard() {
+  const R = App.S.rig, out = h('output', {}, R.every + ' s');
+  return box('Following a fish',
+    h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!R.auto, onchange: e => { R.auto = e.target.checked; App.dirty(); if (R.auto && App.S.cam === 'free') App.setCam('follow'); } }), ' Switch to another fish automatically'),
+    h('div', { class: 'row' }, h('label', {}, 'Switch after'), h('div', { class: 'sl' }, h('input', { type: 'range', min: 10, max: 180, step: 5, value: R.every, 'aria-label': 'Seconds before switching fish', oninput: e => { R.every = +e.target.value; out.textContent = R.every + ' s'; App.dirty(); } })), out),
+    h('div', { class: 'note' }, 'Each fish gets at least one whole event first. If time runs out during an event, the switch waits until it ends.'));
 }
 function shuffle(what) { return async () => { if (V8.busy) return; V8.busy = true; try { await A.compose({ keep: what }); App.toast(what === 'decor' ? 'New fish, same decor' : 'New decor, same fish'); if (V8.saveBtn) V8.saveBtn(); } catch (e) { A.fail(e); } V8.busy = false; }; }
 function shuffleCard(tab) {
@@ -222,10 +230,10 @@ function morePaint() {
   const sec = (t, ...k) => h('section', { class: 'ux-card' }, h('div', { class: 'ux-h ux-static' }, t), h('div', { class: 'ux-b' }, h('div', { class: 'ux-grid' }, ...k)));
   const q = h('select', { onchange: e => setQuality(+e.target.value) }, [[1, 'Smooth (fastest)'], [1.25, 'Balanced'], [1.6, 'Sharp'], [2.2, 'Maximum']].map(([v, l]) => h('option', { value: v, selected: Math.abs(v - V8.cap) < .01 }, l)));
   const mode = h('select', { onchange: e => App.set('perfMode', e.target.value, 'perf') }, h('option', { value: 'auto', selected: App.S.perfMode === 'auto' }, 'Automatic'), ...A.PERF.map(p => h('option', { value: p.id, selected: App.S.perfMode === p.id }, p.label)));
-  const test = $('#evtest');
   morePage.replaceChildren(
     sec('Camera', act('Whole tank', () => App.camPreset('front')), act('Angled', () => App.camPreset('q')), act('From top', () => App.camPreset('top')), act('Low', () => App.camPreset('low')), act('Side', () => App.camPreset('side')), act('Fish-eye', () => clickTop('bfpv')), act('Auto-orbit', () => V8.tap('t')), act('Follow angle', () => V8.tap('c')), act('See through plants', () => V8.tap('v'))),
-    sec('Things to do', act('Surprise me', () => clickTop('bsur')), act('Different decor, same tank', shuffle('fish')), act('Different fish, same tank', shuffle('decor')), act('Trigger event', () => clickTop('bev')), act('Drive a fish', () => clickTop('bdrive')), act('Random fish', () => clickTop('brf')), act('Random prop', () => clickTop('brp')), act('New plants', () => clickTop('bnp')), act('New decor', () => clickTop('bnd')), act('Move keys', () => V8.pad(true)), act('Event tester', () => { if (test) test.classList.toggle('open'); })),
+    sec('Things to do', act('Surprise me', () => clickTop('bsur')), act('Different decor, same tank', shuffle('fish')), act('Different fish, same tank', shuffle('decor')), act('Drive a fish', () => clickTop('bdrive')), act('Random fish', () => clickTop('brf')), act('Random prop', () => clickTop('brp')), act('New plants', () => clickTop('bnp')), act('New decor', () => clickTop('bnd')), act('Move keys', () => V8.pad(true)), act('Choose an event', () => V8.showEvents && V8.showEvents(true))),
+    autoCard(),
     sec('Screen', act('Screensaver', () => topBtn(/Screensaver/)), act('Hide menus', () => document.body.classList.add('hide-ui')), act('Hide everything', () => document.body.classList.add('zen')), act('Fullscreen', () => clickTop('bfs')), act('All shortcuts', () => V8.tap('?', true)), act('Save & load', () => { state.tank = 'Files'; open('tank', 'full'); }, true)),
     h('section', { class: 'ux-card' }, h('div', { class: 'ux-h ux-static' }, 'Picture and speed'), h('div', { class: 'ux-b' }, h('div', { class: 'row s' }, h('label', {}, 'Sharpness'), q), h('div', { class: 'row s' }, h('label', {}, 'Effects'), mode), h('div', { class: 'note' }, 'If a big tank stutters, choose Smooth.'))),
     h('div', { class: 'note' }, 'Drag to look around. Pinch to zoom. Tap a fish or plant to edit it. Double-tap the water to feed. Tap the name of a slider to set its own limits.'));
@@ -398,7 +406,7 @@ V8.ux = function () {
   const fab = (label, icon, fn, id) => h('button', { id, onclick: fn }, ic(icon), h('span', {}, label));
   const fabs = h('div', { id: 'ux-fabs' }, fab('Feed', 'food', () => App.feed(), 'ux-feed'), fab('Photo', 'camera', () => App.photo(), 'ux-photo'), fab('Follow', 'eye', () => App.S.cam === 'follow' ? App.stopFollow() : App.setCam('follow'), 'ux-follow'));
   pill = h('span'); followPill = h('div', { id: 'ux-followpill' }, pill, h('button', { 'aria-label': 'Previous fish', onclick: () => App.rigNext(-1) }, ic('prev', 18)), h('button', { 'aria-label': 'Next fish', onclick: () => App.rigNext(1) }, ic('next', 18)), h('button', { 'aria-label': 'Barrel roll', title: 'Barrel roll (R)', onclick: () => V8.doRoll() }, '↻ Roll'), h('button', { onclick: () => App.stopFollow() }, 'Stop'));
-  const back = h('button', { id: 'ux-showui', onclick: () => { B.classList.remove('hide-ui', 'zen'); frame(); } }, 'Show menus');
+  const back = h('button', { id: 'ux-showui', 'aria-label': 'Show menus', title: 'Show menus', onclick: () => { B.classList.remove('hide-ui', 'zen'); frame(); } }, ic('eye', 20));
   const done = h('button', { id: 'ux-done', onclick: () => { if (App.placing) { App.placing = null; App.emit('placing'); } V8.pad(false); if (V8.mv) V8.tap('Enter'); } }, 'Done');
   B.append(tb, fabs, followPill, bar, back, done);
 
@@ -613,18 +621,16 @@ body.ux #store.p{background:#06171e!important}
 .ux.ux-store #toast2{top:auto;bottom:40%}
 .ux #err{bottom:calc(var(--dockh) + 8px)}
 #ux-showui,#ux-done{display:none;position:fixed;z-index:35;left:50%;transform:translateX(-50%)}
-.ux #ux-showui{bottom:14px;background:rgba(7,22,29,.6);font-size:12px}
-.ux.hide-ui #ux-showui,.ux.zen #ux-showui{display:block}.ux.zen #ux-showui{opacity:.35}
+.ux #ux-showui{left:auto;transform:none;right:8px;top:max(8px,env(safe-area-inset-top));width:40px;height:40px;min-height:0;padding:0;border-radius:20px;background:rgba(7,22,29,.5);opacity:.6;align-items:center;justify-content:center}
+.ux.hide-ui #ux-showui,.ux.zen #ux-showui{display:flex}.ux.zen #ux-showui{opacity:.35}
 .ux #ux-done{top:calc(max(8px,env(safe-area-inset-top)) + 48px);background:var(--acc);color:#03201b;font-weight:600;padding:8px 28px}
 .ux.ux-busy #ux-done{display:block}
-.ux.hide-ui :is(#ux-top,#ux-dock,#ux-fabs,#ux-followpill,#L),.ux.zen :is(#ux-top,#ux-dock,#ux-fabs,#ux-followpill,#L,#evtest),.ux.pilot :is(#ux-top,#ux-dock,#ux-fabs,#ux-followpill,#L){display:none!important}
+.ux.hide-ui :is(#ux-top,#ux-dock,#ux-fabs,#ux-followpill,#L),.ux.zen :is(#ux-top,#ux-dock,#ux-fabs,#ux-followpill,#L),.ux.pilot :is(#ux-top,#ux-dock,#ux-fabs,#ux-followpill,#L){display:none!important}
 .ux #mpad{position:fixed;left:0;right:0;bottom:calc(var(--dockh) + 8px + env(safe-area-inset-bottom));z-index:9;display:none;justify-content:space-between;padding:0 8px;pointer-events:none;touch-action:none}
 .ux #mpad.on{display:flex}
 #mpad .cl{pointer-events:auto;display:grid;grid-template-columns:repeat(3,52px);grid-auto-rows:52px;gap:6px}
 .ux #mpad button{padding:0;background:var(--glass);touch-action:none;font-size:18px}.ux #mpad button.hold{background:var(--acc)}
 .ux.ux-pad #ux-fabs{display:none}
-.ux #evtest{left:8px;right:auto;bottom:calc(var(--dockh) + 12px);z-index:10}
-.ux.wide #evtest{left:84px;bottom:12px}
 .ux #bsave{bottom:calc(var(--dockh) + 14px + env(safe-area-inset-bottom))!important;left:8px!important;transform:none!important;z-index:7!important}
 .ux.ux-open.mob #bsave{display:none}
 .ux.wide #bsave{left:82px!important;bottom:14px!important}.ux.wide.ux-open #bsave{display:none}

@@ -139,12 +139,22 @@ V8.rig20 = function () {
   let a = App.sim.agents.find(x => x.id === App.followId);
   if (a && a.xGulp && !a.dead) { a = a.xGulp; App.followId = a.id; App.selAgent = a; }   /* the fish we watched was swallowed: glide to the hunter */
   if (!a || a.dead) { App.rigPick(); a = App.sim.agents.find(x => x.id === App.followId); if (!a) { App.setCam('free'); return; } }
-  App.rigT += dt; if (S.rig.auto && App.rigT > Math.max(8, S.rig.every) && !C.shot) App.rigPick();
+  App.rigT += dt; autoSwitch(a);
   followCam(dt, a); shotCam(dt);
   if (S.cam === 'follow' && S.rig.mode === 'orbit' && !C.shot && C.g >= 1) return;
   cam.position.copy(tmp.pos); cam.lookAt(tmp.look); ctl.target.copy(tmp.look); App.rigLook && App.rigLook.copy(tmp.look);
   clearView(dt, a, tmp.pos);
 };
+/* auto switch: every fish gets at least one whole event, then the timer decides; a running event is never cut off */
+const W = V8.q20_watch = { id: 0, ran: false, next: 0, tries: 0 };
+function autoSwitch(a) {
+  const App = A.App, S = App.S; if (!S.rig.auto) { W.id = 0; return; }
+  if (W.id !== a.id) { W.id = a.id; W.ran = false; W.next = 2.5; W.tries = 0; }
+  if (a.xScr || a.xHunt || a.xCarry || a.xGulp || a.xRollOn) { W.ran = true; return; }
+  if (C.shot || V8._evBusy) return;
+  if (!W.ran) { if (App.rigT > W.next) { W.next = App.rigT + 4; if (++W.tries > 3) W.ran = true; else V8.event(true); } return; }
+  if (App.rigT > Math.max(10, S.rig.every || 30)) App.rigPick();
+}
 /* fish shy away from the lens: whoever swims between the camera and the followed fish drifts aside */
 function clearView(dt, a, C0) {
   if (C.shot || !dt) return;
@@ -174,9 +184,9 @@ const NE = 7, NH = 26, NF = 3, LIFE = .9;
 let RB = null; const trails = new Map();
 /* the viewer's own look for the lines (menu: Tank > Effects) */
 const FINS = [['tailTop', 'Tail, upper tip'], ['tailBot', 'Tail, lower tip'], ['left', 'Left side fin'], ['right', 'Right side fin'], ['top', 'Top (dorsal) fin'], ['anal', 'Bottom (anal) fin'], ['belly', 'Belly fins']];
-const FIN_DEF = { op: .45, w: 1, len: 1, swirl: .4, col: 'ice', fast: false, off: {} };
+const FIN_DEF = { op: .2, w: 1, len: .75, swirl: .4, col: 'ice', fast: true, off: { tailTop: true, tailBot: true } };
 const FIN_COL = { ice: ['Ice blue', .7, .9, 1], white: ['White', .92, .94, .95], gold: ['Warm gold', 1, .8, .46], aqua: ['Aqua', .42, 1, .86], rose: ['Rose', 1, .62, .78] };
-A.finLines = { FINS, DEF: FIN_DEF, COL: FIN_COL, get: () => Object.assign({}, FIN_DEF, A.App.S.fin), set(patch) { A.App.S.fin = Object.assign(this.get(), patch); A.App.dirty(); } };
+A.finLines = { FINS, DEF: FIN_DEF, COL: FIN_COL, get: () => { const F = Object.assign({}, FIN_DEF, A.App.S.fin); F.off = Object.assign({}, F.off); return F; }, set(patch) { A.App.S.fin = Object.assign(this.get(), patch); A.App.dirty(); } };
 function tips(v) {
   const A_ = v.actor; if (A_._tips) return A_._tips;
   const body = A_.body || A_.mesh.root; A_.object.updateWorldMatrix(true, true); const inv = new THREE.Matrix4().copy(body.matrixWorld).invert(), M = new THREE.Matrix4(), p = V3(), pts = [];
@@ -283,6 +293,7 @@ V8.v20 = function () {
 
   /* events never steal the camera or open the menu */
   this.focus = function (a, msg, force) {
+    if (self.q19_note) self.q19_note(a, msg);
     if (!a) return; this.decorFollow = null;
     if (force) {
       const cur = sim.agents.find(x => x.id === App.followId && !x.dead);

@@ -189,7 +189,7 @@ V8.slowmo = function (p, Hh) { const App = A.App, S = App.S; if (S.slowmo === fa
 /* ------------------------------------------------------------------ 6. event test panel */
 V8.testPanel = function () {
   const App = A.App, self = this, E = V8.EVENTS; if ($('#evtest')) return;
-  const subj = () => { let a = App.sim.agents.find(x => x.id === App.followId && !x.dead && x.kind === 'swimmer') || (App.selAgent && !App.selAgent.dead && App.selAgent.kind === 'swimmer' ? App.selAgent : null); if (!a) { const L = App.sim.agents.filter(x => !x.dead && x.kind === 'swimmer' && x.len > 6); a = L[(Math.random() * L.length) | 0]; } if (a) { App.select && App.select(a); if (App.S.cam !== 'follow') { try { App.followId = a.id; App.setCam('follow'); } catch (e) { } } App.followId = a.id; } return a; };
+  const subj = () => { let a = App.sim.agents.find(x => x.id === App.followId && !x.dead && x.kind === 'swimmer') || (App.selAgent && !App.selAgent.dead && App.selAgent.kind === 'swimmer' ? App.selAgent : null); if (!a) { const L = App.sim.agents.filter(x => !x.dead && x.kind === 'swimmer' && x.len > 6); a = L[(Math.random() * L.length) | 0]; } if (a) { App.selAgent = a; if (App.S.cam !== 'follow') { try { App.followId = a.id; App.setCam('follow'); } catch (e) { } } App.followId = a.id; } return a; };
   /* add a fish from the library of roughly the wanted size (relative to the subject) and park it just out of sight */
   const spawn = (a, want) => { const L = App.lib.items.filter(i => i.cat === 'fish'); if (!L.length) return null; const sc = App.S.fishScale || 1, cands = L.map(i => ({ i, len: i.prof.len * sc })).filter(o => want(o.len)).sort((x, y) => Math.abs(x.len - a.len * (want.t || 1)) - Math.abs(y.len - a.len * (want.t || 1))); const c = cands[0]; if (!c) return null; const before = new Set(App.sim.agents); App.addStock(c.i.id, 1); const f = App.sim.agents.find(x => !before.has(x)); if (f) { this.fetch(a, f) || this.fetch(a, f); f.x = f.x; } return f; };
   const need = {
@@ -197,12 +197,34 @@ V8.testPanel = function () {
     hungry: a => { if (!(V8.nearestPrey(a, .8) || V8.anyPrey(a, .8))) { const w = l => l <= a.len * .6 && l > a.len * .15; w.t = .35; spawn(a, w) || App.toast('No smaller fish in the library to spawn'); } },
     belly: a => need.prey(a), trail: a => { if (App.sim.agents.filter(f => !f.dead && f.kind === 'swimmer').length < 2) spawn(a, l => l > 0); },
     race: a => { if (!App.sim.agents.some(f => f !== a && !f.dead && f.len > a.len * .5 && f.len < a.len * 2)) { const w = l => l > a.len * .6 && l < a.len * 1.6; w.t = 1; spawn(a, w); } }, mating: a => { if (!App.sim.agents.some(f => f !== a && f.key === a.key && !f.dead)) App.addStock(a.key, 1); } };
-  const box = h('div', { id: 'evtest', class: 'evt' }), tog = h('button', { id: 'evtog', title: 'Test events', onclick: () => box.classList.toggle('open') }, '🎬 Test');
+  const chipT = h('span'), chip = h('button', { id: 'evchip', 'aria-label': 'Current event. Tap to choose another', 'aria-expanded': 'false' }, chipT, h('i', {}, '▴'));
+  const box = h('div', { id: 'evtest', role: 'dialog', 'aria-label': 'Events' });
+  const show = on => { box.classList.toggle('open', on); chip.setAttribute('aria-expanded', on ? 'true' : 'false'); };
+  chip.onclick = () => show(!box.classList.contains('open'));
+  addEventListener('pointerdown', e => { if (box.classList.contains('open') && !box.contains(e.target) && !chip.contains(e.target) && !(e.target.closest && e.target.closest('[data-evopen]'))) show(false); }, true);
+  addEventListener('keydown', e => { if (e.key === 'Escape' && box.classList.contains('open')) { show(false); e.stopImmediatePropagation(); } }, true);
   const names = Object.keys(E), order = ['prey', 'hungry', 'race', 'props', 'baitball', 'belly', 'trail', 'loop', 'mating'].filter(n => E[n]).concat(names.filter(n => !['prey', 'hungry', 'race', 'props', 'baitball', 'belly', 'trail', 'loop', 'mating'].includes(n)));
-  box.append(h('div', { class: 'evh' }, 'Run an event on the followed fish', h('button', { onclick: () => box.classList.remove('open') }, '✕')), ...order.map(n => h('button', { class: 'evb', onclick: async () => { const a = subj(); if (!a) return App.toast('Add a fish first'); try { self.clr(a); need[n] && need[n](a); } catch (e) { A.fail(e); } await new Promise(r => setTimeout(r, 120)); await self.event(true, n); } }, E[n].label)),
-    h('button', { class: 'evb', onclick: () => { for (const a of App.sim.agents) if (!a.dead) self.clr(a); App.toast('Events stopped'); } }, '⏹ Stop all events'));
-  document.body.append(tog, box);
-  const css = h('style', {}, '#evtog{position:fixed;left:8px;bottom:84px;z-index:40;background:rgba(10,26,38,.72);color:#bfefff;border:1px solid #2a6a80;border-radius:10px;padding:6px 10px;font:12px system-ui;cursor:pointer}#evtest{position:fixed;left:8px;bottom:122px;z-index:41;display:none;max-height:60vh;overflow:auto;width:230px;background:rgba(8,22,32,.92);border:1px solid #2a6a80;border-radius:12px;padding:8px;color:#dff}#evtest.open{display:block}#evtest .evh{font:12px system-ui;display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;color:#9fd}#evtest .evh button{background:none;border:0;color:#9fd;cursor:pointer}#evtest .evb{display:block;width:100%;text-align:left;margin:3px 0;padding:6px 8px;border-radius:8px;border:1px solid #1f566a;background:#0f2e3d;color:#d8f6ff;font:12px system-ui;cursor:pointer}#evtest .evb:hover{background:#17475c}body.hide-ui #evtog,body.hide-ui #evtest,body.zen #evtog,body.zen #evtest,body.pilot #evtog{display:none!important}'); document.head.append(css);
+  const run = async n => { show(false); const a = subj(); if (!a) return App.toast('Add a fish first'); try { self.clr(a); need[n] && need[n](a); } catch (e) { A.fail(e); } await new Promise(r => setTimeout(r, 120)); await self.event(true, n); };
+  box.append(h('div', { class: 'evh' }, h('b', {}, 'Choose an event'), h('button', { 'aria-label': 'Close', onclick: () => show(false) }, '✕')),
+    h('div', { class: 'evl' }, ...order.map(n => h('button', { class: 'evb', 'data-ev': n, onclick: () => run(n) }, E[n].label)),
+      h('button', { class: 'evb stop', onclick: () => { show(false); for (const a of App.sim.agents) if (!a.dead) self.clr(a); cur = null; App.toast('Events stopped'); } }, '⏹ Stop all events')));
+  document.body.append(chip, box);
+  self.runEvent = run; self.showEvents = show;
+  /* what is happening right now */
+  let cur = null;
+  self.q19_note = (a, msg) => { const k = a && order.find(n => E[n].label === msg); if (k) cur = { a, k }; };
+  const busy = a => a && !a.dead && (a.xScr || a.xHunt || a.xCarry || a.xGulp || a.xRollOn);
+  setInterval(() => {
+    if (document.hidden) return; if (cur && !busy(cur.a)) cur = null;
+    const txt = cur ? E[cur.k].label : 'Swimming freely'; if (chipT.textContent !== txt) chipT.textContent = txt; chip.classList.toggle('live', !!cur);
+    for (const b of box.querySelectorAll('.evb[data-ev]')) b.classList.toggle('on', !!cur && b.getAttribute('data-ev') === cur.k);
+  }, 400);
+  const css = h('style', {}, '#evchip{position:fixed;right:8px;bottom:calc(var(--dockh,0px) + 10px + env(safe-area-inset-bottom));z-index:11;display:flex;align-items:center;gap:6px;max-width:calc(100vw - 16px);min-height:32px;padding:5px 12px;border-radius:16px;border:1px solid rgba(160,230,220,.2);background:rgba(7,22,29,.72);color:#cfeee9;font:12px/1.2 system-ui,sans-serif;cursor:pointer}#evchip span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#evchip i{font-style:normal;opacity:.7}#evchip.live{border-color:#6fe7c8;color:#fff}'
+    + '#evtest{position:fixed;right:8px;bottom:calc(var(--dockh,0px) + 48px + env(safe-area-inset-bottom));z-index:41;display:none;flex-direction:column;width:min(320px,calc(100vw - 16px));max-height:min(380px,48vh);border:1px solid rgba(160,230,220,.22);border-radius:16px;background:rgba(7,22,29,.92);color:#eaf6f5;box-shadow:0 10px 30px rgba(0,0,0,.4);overflow:hidden;font:12.5px system-ui,sans-serif}#evtest.open{display:flex}'
+    + '#evtest .evh{flex:none;display:flex;justify-content:space-between;align-items:center;padding:6px 6px 6px 14px;border-bottom:1px solid rgba(160,230,220,.14)}#evtest .evh button{width:34px;height:34px;min-height:0;padding:0;border:0;border-radius:10px;background:rgba(160,230,220,.1);color:#eaf6f5;cursor:pointer}'
+    + '#evtest .evl{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px}#evtest .evb{min-height:36px;padding:5px 8px;text-align:left;border-radius:10px;border:1px solid rgba(160,230,220,.14);background:rgba(160,230,220,.08);color:#eaf6f5;font:12px/1.25 system-ui,sans-serif;cursor:pointer}#evtest .evb.on{background:#6fe7c8;color:#03201b}#evtest .evb.stop{grid-column:1/-1;text-align:center}'
+    + '.ux.wide #evchip{right:14px;bottom:12px}.ux.wide #evtest{right:14px;bottom:52px;max-height:min(440px,70vh)}body.hide-ui :is(#evchip,#evtest),body.zen :is(#evchip,#evtest),body.pilot :is(#evchip,#evtest),.ux.mob.ux-open #evchip,.ux.mob.ux-open #evtest,.ux.ux-pad :is(#evchip,#evtest){display:none!important}'
+    + '.ux #ux-fabs{bottom:calc(var(--dockh) + 50px + env(safe-area-inset-bottom))}body.ux.wide #ux-fabs{bottom:56px}'); document.head.append(css);
 };
 
 /* ------------------------------------------------------------------ wiring */
