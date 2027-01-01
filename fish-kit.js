@@ -33298,4 +33298,6 @@ var FishActor = class FishActor {
 function createFish(id, lengthCm) {
 	return new FishActor(id, lengthCm);
 }
-export { FISH, FishActor, MOTIONS, SOFT_FINS, createFish, fishStats, loadFish, refreshFish };
+/* for instanced schools: the loaded model of a species and its swimming material */
+var photoAsset = (id) => assets.get(id);
+export { FISH, FishActor, MOTIONS, SOFT_FINS, createFish, fishStats, loadFish, refreshFish, photoAsset, swimMaterial };

@@ -20,6 +20,30 @@ const LF = {
   silverside: { label: 'Sardine ball', len: 12, h: .15, w: .08, top: '#3a5a7a', bel: '#f2f4f6', stripe: '#c8d8e8', tail: .18, fork: 1, df: .08, fin: '#9ab0c0', sp: 1.7 },
 };
 A.LOWFISH = LF;
+/* schools are drawn with the detailed Fish Kit models (their light level of detail); the simple shapes above only stand in when a model cannot load */
+const KIT = { minnow: 'motsugo', tetra: 'neontetra', anthias: 'akanehanagoi', damsel: 'rurisuzume', tang: 'kiirohagi', bluetang: 'nanyouhagi', bream: 'madai', tuna: 'buri', koi: 'koi_kohaku', sardine: 'maiwashi', pilot: 'shimaaji', silverside: 'kibinago' };
+A.SCHOOL_KIT = KIT;
+async function kitModel(id) {
+  const K = window.AQFishKit; if (!K || !K.swimMaterial || !A.FishKit) return null;
+  try { if (!K.photoAsset(id)) A.FishKit.dispose(await A.FishKit.create(id, 10)); } catch (e) { return null; }
+  return K.photoAsset(id) || null;
+}
+/* the kit's own swimming shader, drawn instanced, with the tank's water light and a tint per fish */
+function kitMat(a) {
+  const { material: m, uniforms: u } = window.AQFishKit.swimMaterial(a, true), swim = m.onBeforeCompile;
+  A.patch(m); const water = m.onBeforeCompile;
+  m.onBeforeCompile = s => {
+    swim(s); water(s);
+    /* only the tail beat differs from fish to fish; the rest are constants, which keeps within the graphics card's input limit */
+    s.vertexShader = s.vertexShader.replace('attribute vec4 iSwim, iNeck, iFlut;', 'attribute vec4 iSwim;const vec4 iNeck=vec4(0.,.23,.43,0.),iFlut=vec4(0.);').replace('attribute vec3 iMisc;', 'const vec3 iMisc=vec3(1.,0.,0.);');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aTint;varying vec3 vTn;')
+      .replace('#include <project_vertex>', 'vTn=aTint;\n#include <project_vertex>')
+      .replace('vW=(modelMatrix*vec4(transformed,1.)).xyz;', 'vW=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTn;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=vTn;');
+  };
+  m.customProgramCacheKey = () => 'aqkitschool';
+  return { m, u };
+}
 function lowFish(kind, hi) {
   const K = LF[kind] || LF.minnow, pos = [], col = [], idx = [], R = hi ? 56 : 15, S = hi ? 26 : 9, top = hexc(K.top), bel = hexc(K.bel), st = K.stripe ? hexc(K.stripe) : null, fin = hexc(K.fin), P = K.patch ? K.patch.map(hexc) : null;
   const prof = t => { const s = Math.pow(Math.sin(Math.PI * Math.pow(clamp(t, 0, 1), .62)), .75); return .07 + .93 * s; };
@@ -68,9 +92,16 @@ function instMat(src, vcol) {
 }
 /* ---- group ---- */
 class Schools {
-  constructor(app) { this.app = app; this.groups = []; this.root = new T3.Group(); app.scene.sc.add(this.root); this.frame = 0; this.t = 0; this.maxTris = 1.6e6; this.hc = new Int32Array(4097); this.order = new Int32Array(1); this.hh = new Int32Array(1); }
+  constructor(app) { this.app = app; this.groups = []; this.root = new T3.Group(); app.scene.sc.add(this.root); this.frame = 0; this.t = 0; this.maxTris = Math.min(innerWidth, innerHeight) < 600 ? 1.4e6 : 2.4e6; this.hc = new Int32Array(4097); this.order = new Int32Array(1); this.hh = new Int32Array(1); }
   get tank() { return this.app.tank; }
-  async parts(spec) {
+  async parts(spec, n = 100) {
+    const key = /^[lh]f:/.test(spec) ? KIT[spec.slice(3)] : spec, a = key && await kitModel(key);
+    if (a) {
+      const src = n <= 40 ? a.hi : a.lo || a.hi, geo = src.clone(), km = kitMat(a), it = this.app.lib.fishItem(key), low = /^[lh]f:/.test(spec) ? LF[spec.slice(3)] : null;
+      const env = a.swim.env || [.02, -.08, .16], L = a.swim.length, k = a.swim.rigid ? a.swim.rigidBend || 0 : 1;
+      return { geos: [{ geo, mat: km.m }], tris: (geo.index ? geo.index.count : geo.attributes.position.count) / 3, len: low ? low.len : it.prof.len, sp: low ? low.sp : it.prof.cruise || 1, label: low ? low.label : it.label,
+        kit: { u: km.u, ik: 1 / L, off: .47 * L - a.swim.snout, amp: k / (a.swim.amp * (env[0] + env[1] + env[2])) } };
+    }
     if (spec.startsWith('hf:')) { const g = lowFish(spec.slice(3), true); return { geos: [{ geo: g, mat: instMat({ roughness: .3, metalness: .15 }, true) }], tris: g.index.count / 3, len: LF[spec.slice(3)].len, sp: LF[spec.slice(3)].sp }; }
     if (spec.startsWith('lf:')) { const g = lowFish(spec.slice(3)); return { geos: [{ geo: g, mat: instMat({ roughness: .4 }, true) }], tris: g.index.count / 3, len: LF[spec.slice(3)].len, sp: LF[spec.slice(3)].sp }; }
     const it = this.app.lib.fishItem(spec); if (!it) return null; const v = await this.app.lib.fish(it); v.root.updateMatrixWorld(true);
@@ -82,16 +113,21 @@ class Schools {
   }
   /** add a school. spec = 'lf:minnow' or a fish model id */
   async add(spec, n, o = {}) {
-    const P = await this.parts(spec); if (!P) return null; const t = this.tank, capN = Math.max(10, Math.floor(this.maxTris / Math.max(50, P.tris) - this.groups.reduce((s, g) => s + g.n * g.tris, 0) / Math.max(50, P.tris)));
+    const P = await this.parts(spec, n); if (!P) return null; const t = this.tank, capN = Math.max(10, Math.floor(this.maxTris / Math.max(50, P.tris) - this.groups.reduce((s, g) => s + g.n * g.tris, 0) / Math.max(50, P.tris)));
     o.want = n; n = Math.max(1, Math.min(n | 0, capN)); const baseLen = o.baseLen || A.capLen(P.len * this.app.S.fishScale, t);
     const sizeScale = o.sizeScale == null ? (o.len ? clamp(o.len / Math.max(baseLen, 0.01), 0.025, 2.5) : 0.08) : clamp(o.sizeScale, 0.025, 2.5);
     const lenCm = o.len || Math.max(0.65, baseLen * sizeScale);
     const g = { spec, n, tris: P.tris, len: lenCm, baseLen, sourceLen: P.len, sizeScale, cruise: P.sp, zone: o.zone || [.12, .9], parts: [], sz: new Float32Array(n).map(() => rr(.94, 1.06)), pos: new Float32Array(n * 3), vel: new Float32Array(n * 3), spd: new Float32Array(n), dead: new Float32Array(n), sd: new Float32Array(n * 3), mat: new Float32Array(n * 16), ph: new Float32Array(n), sp: new Float32Array(n), tint: new Float32Array(n * 3), perc: lenCm * 3.2, label: P.label || (LF[spec.slice(3)] || {}).label || spec, tintHex: o.tint || '#ffffff', hue: o.hue == null ? .08 : o.hue };
     const ia = new T3.InstancedBufferAttribute(g.mat, 16); ia.setUsage(T3.DynamicDrawUsage); const pa = new T3.InstancedBufferAttribute(g.ph, 1), sa = new T3.InstancedBufferAttribute(g.sp, 1); sa.setUsage(T3.DynamicDrawUsage); const ta = new T3.InstancedBufferAttribute(g.tint, 3);
     g.ia = ia; g.sa = sa;
+    if (P.kit) {
+      const at = (size, fill) => { const a = new T3.InstancedBufferAttribute(new Float32Array(n * size), size); for (let i = 0; i < n; i++) a.array.set(fill, i * size); return a; };
+      g.kit = P.kit; g.sw = at(4, [0, 1, 0, 0]); g.sw.setUsage(T3.DynamicDrawUsage); g.beat = new Float32Array(n).map(() => rr(0, 10));
+      for (const p of P.geos) p.geo.setAttribute('iSwim', g.sw);
+    }
     for (let i = 0; i < n; i++) { this.spawn(g, i); g.ph[i] = rr(0, TAU); g.spd[i] = rr(.8, 1.25); g.sd[i * 3] = rr(0, 100); g.sd[i * 3 + 1] = rr(0, 100); g.sd[i * 3 + 2] = rr(0, 100); const tc = new T3.Color(g.tintHex), hsl = {}; tc.getHSL(hsl); tc.setHSL((hsl.h + rr(-g.hue, g.hue) + 1) % 1, clamp(hsl.s + rr(-.05, .05), 0, 1), clamp(hsl.l * rr(.85, 1.12), 0, 1)); if (g.tintHex === '#ffffff') { const k = rr(.85, 1.1); tc.setRGB(k, k * rr(.95, 1.05), k * rr(.95, 1.05)); } g.tint[i * 3] = tc.r; g.tint[i * 3 + 1] = tc.g; g.tint[i * 3 + 2] = tc.b; }
     for (const p of P.geos) { const geo = p.geo; geo.setAttribute('aPh', pa); geo.setAttribute('aSp', sa); geo.setAttribute('aTint', ta); const im = new T3.InstancedMesh(geo, p.mat, n); im.instanceMatrix = ia; im.frustumCulled = false; im.castShadow = false; im.receiveShadow = false; this.root.add(im); g.parts.push(im); }
-    this.groups.push(g); this.app.emit('schools'); if (n < (o.want || n)) this.app.toast('Capped to ' + n + ' fish (model is detailed — try a built-in low-poly school for more).'); return g;
+    this.groups.push(g); this.app.emit('schools'); if (n < (o.want || n)) this.app.toast('Capped to ' + n + ' fish to keep it smooth.'); return g;
   }
   spawn(g, i) { const t = this.tank; for (let k = 0; k < 40; k++) { const x = rr(-t.A, t.A) * .95, z = rr(-t.B, t.B) * .95, gy = t.groundY(x, z), y = gy + (t.waterY - gy) * rr(g.zone[0], g.zone[1]); if (t.inside(x, y, z, g.len * 1.5)) { g.pos[i * 3] = x; g.pos[i * 3 + 1] = y; g.pos[i * 3 + 2] = z; break; } } const a = rr(0, TAU), s = g.cruise * g.len; g.vel[i * 3] = Math.sin(a) * s; g.vel[i * 3 + 1] = 0; g.vel[i * 3 + 2] = Math.cos(a) * s; }
   /** change a group's size to exactly n fish (0 deletes it) */
@@ -140,7 +176,7 @@ class Schools {
   update(dt) {
     if (!this.groups.length) return; dt = Math.min(dt, .06); this.predate(dt); this.frame++; this.t += dt; const K = this.groups.reduce((sum, g) => sum + g.n, 0) <= 300 ? 1 : 2, ph = this.frame % K;
     for (const g of this.groups) {
-      const n = g.n; if (g.xB && g.xB.live) g.xB.live(g);
+      const n = g.n, K_ = g.kit; if (g.xB && g.xB.live) g.xB.live(g); if (K_) K_.u.uTime.value = this.t;
       if (ph === 0 || !g.cs) this.buildGrid(g); for (let i = ph; i < n; i += K) this.steer(g, i, dt * K, this.t);
       const P = g.pos, V = g.vel, M = g.mat, L = g.len, cr = Math.max(1e-3, g.cruise * L);
       for (let i = 0; i < n; i++) {
@@ -149,8 +185,15 @@ class Schools {
         const vl = Math.hypot(vx, vy, vz) || 1, yaw = Math.atan2(vx, vz), pitch = -Math.asin(clamp(vy / vl, -.7, .7)), cy = Math.cos(yaw), sy = Math.sin(yaw), cx = Math.cos(pitch), sx = Math.sin(pitch), e = i * 16;
         const Li = L * g.sz[i]; M[e] = cy * Li; M[e + 1] = 0; M[e + 2] = -sy * Li; M[e + 3] = 0; M[e + 4] = sy * sx * Li; M[e + 5] = cx * Li; M[e + 6] = cy * sx * Li; M[e + 7] = 0; M[e + 8] = sy * cx * Li; M[e + 9] = -sx * Li; M[e + 10] = cy * cx * Li; M[e + 11] = 0; M[e + 12] = P[o]; M[e + 13] = P[o + 1]; M[e + 14] = P[o + 2]; M[e + 15] = 1;
         g.sp[i] = clamp(vl / cr, 0, 1.6) / 1.6;
+        if (K_) {
+          /* kit models face along their own x axis, in their own units */
+          const ik = K_.ik, mx = M[e], my = M[e + 1], mz = M[e + 2], zx = M[e + 8], zy = M[e + 9], zz = M[e + 10], off = K_.off * ik;
+          M[e] = zx * ik; M[e + 1] = zy * ik; M[e + 2] = zz * ik; M[e + 4] *= ik; M[e + 5] *= ik; M[e + 6] *= ik; M[e + 8] = -mx * ik; M[e + 9] = -my * ik; M[e + 10] = -mz * ik;
+          M[e + 12] += zx * off; M[e + 13] += zy * off; M[e + 14] += zz * off;
+          const sp = g.sp[i]; g.beat[i] += dt * (1.3 + 2.8 * sp) * (g.sz[i] > 1 ? .94 : 1.06); g.sw.array[i * 4] = g.beat[i]; g.sw.array[i * 4 + 1] = (.05 + .1 * sp) * K_.amp;
+        }
       }
-      g.ia.needsUpdate = true; g.sa.needsUpdate = true;
+      g.ia.needsUpdate = true; g.sa.needsUpdate = true; if (K_) g.sw.needsUpdate = true;
     }
   }
 }
