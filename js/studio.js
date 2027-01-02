@@ -15,9 +15,9 @@ const classOf = t => { const L = t.litres(); return L < 75 ? 'nano' : L < 380 ? 
 /* what lives together: each group is [species to pick from, how many in a nano / mid / big / huge tank] */
 const THEMES = {
   community: { name: 'Planted community', fits: 'nano mid big', subs: ['aquasoil', 'oiso', 'sand', 'white', 'tadasuna', 'fuji', 'gravel'], styles: [0, 2, 3], scale: 1.3,
-    g: [[['penguintetra', 'neonrainbow', 'sumatra', 'congotetra', 'baratanago', 'plush_tetra'], [6, 10, 18, 26]], [['sterbai', 'guppy', 'platy', 'germanram', 'swordtail', 'blackmolly'], [3, 5, 8, 12]], [['angelfish', 'dwarfgourami', 'pearlgourami', 'apisto'], [1, 2, 3, 4]]] },
+    g: [[['penguintetra', 'neonrainbow', 'sumatra', 'congotetra', 'baratanago', 'plush_tetra'], [6, 10, 18, 26]], [['sterbai', 'guppy', 'platy', 'germanram', 'swordtail', 'blackmolly'], [3, 5, 8, 12]], [['angelfish', 'dwarfgourami', 'pearlgourami', 'apisto'], [1, 2, 3, 4]], [['shrimp_redbee'], [4, 6, 8, 10]]] },
   nanoschool: { name: 'Tiny schoolers', fits: 'nano mid', subs: ['aquasoil', 'white', 'sand', 'black'], styles: [0, 1, 2], scale: 1.4,
-    g: [[['neontetra', 'cardinal', 'glowlight', 'akahire', 'espei', 'cherrybarb', 'medaka'], [9, 18, 30, 40]], [['pandacory', 'otocinclus', 'guppy', 'miyuki', 'youkihi'], [3, 5, 8, 10]], [['apisto', 'germanram', 'dwarfgourami'], [1, 1, 2, 2]]] },
+    g: [[['neontetra', 'cardinal', 'glowlight', 'akahire', 'espei', 'cherrybarb', 'medaka'], [9, 18, 30, 40]], [['pandacory', 'otocinclus', 'guppy', 'miyuki', 'youkihi'], [3, 5, 8, 10]], [['apisto', 'germanram', 'dwarfgourami'], [1, 1, 2, 2]], [['shrimp_redbee'], [5, 8, 0, 0]]] },
   discus: { name: 'Discus showcase', fits: 'mid big huge', subs: ['sand', 'white', 'tadasuna'], styles: [0, 3], water: 'tea', scale: 1.15,
     g: [[['discus_turq', 'discus_blue', 'discus_red'], [2, 4, 6, 8]], [['discus_red', 'discus_turq', 'discus_blue'], [0, 2, 3, 4]], [['cardinal', 'ramynose', 'neontetra'], [6, 12, 20, 30]], [['sterbai', 'clownloach'], [0, 4, 6, 8]]] },
   goldfish: { name: 'Fancy goldfish', fits: 'nano mid big', subs: ['gravel', 'white', 'pebbles', 'fuji'], styles: [1], scale: 1,
@@ -27,11 +27,15 @@ const THEMES = {
   monster: { name: 'Big predators', fits: 'big huge', subs: ['sand', 'black', 'slate'], styles: [0], water: 'tea', scale: 1,
     g: [[['asianarowana', 'silverarowana'], [0, 1, 2, 2]], [['gar', 'oscar', 'blackbass'], [0, 3, 4, 6]], [['clownloach', 'garra'], [0, 5, 8, 12]]] },
   stream: { name: 'Mountain stream', fits: 'mid big huge', subs: ['gravel', 'pebbles', 'slate', 'tadasuna'], styles: [1], scale: 1,
-    g: [[['oikawa_male', 'kawamutsu', 'ayu'], [4, 8, 14, 20]], [['iwana', 'yamame', 'amago'], [1, 2, 4, 6]], [['yoshinobori', 'shimadojou', 'motsugo'], [3, 5, 8, 10]]] },
+    g: [[['oikawa_male', 'kawamutsu', 'ayu'], [4, 8, 14, 20]], [['iwana', 'yamame', 'amago'], [1, 2, 4, 6]], [['yoshinobori', 'shimadojou', 'motsugo'], [3, 5, 8, 10]], [['shrimp_tenaga'], [0, 2, 3, 4]]] },
   reef: { name: 'Coral reef', fits: 'nano mid big huge', subs: ['coral', 'white', 'sand'], styles: ['reef'], water: 'reef', marine: true, scale: 1.2,
-    g: [[['kakurekumanomi'], [2, 3, 4, 6]], [['debasuzume', 'rurisuzume', 'royalgramma', 'akanehanagoi'], [4, 9, 16, 24]], [['nanyouhagi', 'kiirohagi', 'tatejima'], [0, 2, 4, 6]], [['hatatate', 'honsomewake', 'mandarin', 'fueyakko'], [1, 3, 4, 6]]] },
+    g: [[['kakurekumanomi'], [2, 3, 4, 6]], [['debasuzume', 'rurisuzume', 'royalgramma', 'akanehanagoi'], [4, 9, 16, 24]], [['nanyouhagi', 'kiirohagi', 'tatejima'], [0, 2, 4, 6]], [['hatatate', 'honsomewake', 'mandarin', 'fueyakko'], [1, 3, 4, 6]], [['squid_kouika'], [0, 0, 1, 1]]] },
   sea: { name: 'Open sea', fits: 'big huge', subs: ['sand', 'white', 'slate'], styles: ['sea'], water: 'deep', marine: true, scale: 1,
-    g: [[['maiwashi', 'kibinago', 'urumeiwashi'], [0, 14, 24, 36]], [['aji', 'saba', 'shimaaji', 'isaki'], [0, 6, 9, 12]], [['madai', 'kurodai', 'buri', 'kanpachi'], [0, 2, 3, 5]]] }
+    g: [[['maiwashi', 'kibinago', 'urumeiwashi'], [0, 14, 24, 36]], [['aji', 'saba', 'shimaaji', 'isaki'], [0, 6, 9, 12]], [['madai', 'kurodai', 'buri', 'kanpachi'], [0, 2, 3, 5]]] },
+  shrimpery: { name: 'Shrimp garden', fits: 'nano mid', subs: ['aquasoil', 'black', 'sand', 'oiso'], styles: [0, 2, 3], scale: 1.5,
+    g: [[['shrimp_redbee'], [14, 22, 0, 0]], [['shrimp_tenaga'], [1, 2, 0, 0]], [['neontetra', 'akahire', 'espei', 'otocinclus'], [5, 8, 0, 0]]] },
+  squid: { name: 'Squid waters', fits: 'big huge', subs: ['sand', 'black', 'slate'], styles: ['reef', 'sea'], water: 'deep', marine: true, scale: 1,
+    g: [[['squid_aori'], [0, 0, 3, 5]], [['squid_kouika'], [0, 0, 1, 2]], [['maiwashi', 'kibinago', 'nenbutsu'], [0, 0, 14, 22]]] }
 };
 const last = {};
 const fresh = (k, list) => { const l = list.filter(v => v !== last[k]); return (last[k] = any(l.length ? l : list)); };

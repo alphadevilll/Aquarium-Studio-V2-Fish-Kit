@@ -33300,4 +33300,4 @@ function createFish(id, lengthCm) {
 }
 /* for instanced schools: the loaded model of a species and its swimming material */
 var photoAsset = (id) => assets.get(id);
-export { FISH, FishActor, MOTIONS, SOFT_FINS, createFish, fishStats, loadFish, refreshFish, photoAsset, swimMaterial };
+export { FISH, FishActor, MOTIONS, SOFT_FINS, SWIM_BODY, SWIM_HEAD, createFish, fishStats, loadFish, refreshFish, photoAsset, swimMaterial };

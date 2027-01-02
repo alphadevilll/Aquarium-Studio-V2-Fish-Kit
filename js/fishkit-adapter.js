@@ -2,7 +2,7 @@
 (function () {
   const A = window.AQ;
   const Runtime = {
-    ready: false, ids: ['abeny'], availableIds: new Set(['abeny']), importedUrls: new Map(), importedCount: 0, loadedIds: new Set(), loading: new Map(), actors: new Set(), orientations: {}, urlResolver: name => './fish/' + name,
+    ready: false, factory: {}, ids: ['abeny'], availableIds: new Set(['abeny']), importedUrls: new Map(), importedCount: 0, loadedIds: new Set(), loading: new Map(), actors: new Set(), orientations: {}, urlResolver: name => './fish/' + name,
     async init() {
       const kit = window.AQFishKit;
       if (!kit) throw new Error('Fish Kit module has not been imported');
@@ -28,12 +28,16 @@
     },
     async create(id, lengthCm) {
       if (!this.ready) throw new Error('Fish Kit is not ready');
-      if (!this.availableIds.has(id)) throw new Error('Fish model files for ' + id + ' were not found in the selected asset locations.');
-      if (!this.loadedIds.has(id)) {
-        if (!this.loading.has(id)) this.loading.set(id, window.AQFishKit.loadFish(this.urlResolver, [id]).then(() => { this.loadedIds.add(id); }).finally(() => this.loading.delete(id)));
-        await this.loading.get(id);
+      let actor;
+      if (this.factory[id]) actor = await this.factory[id](lengthCm);   /* shrimp and squid bring their own bodies (maker.js) */
+      else {
+        if (!this.availableIds.has(id)) throw new Error('Fish model files for ' + id + ' were not found in the selected asset locations.');
+        if (!this.loadedIds.has(id)) {
+          if (!this.loading.has(id)) this.loading.set(id, window.AQFishKit.loadFish(this.urlResolver, [id]).then(() => { this.loadedIds.add(id); }).finally(() => this.loading.delete(id)));
+          await this.loading.get(id);
+        }
+        actor = window.AQFishKit.createFish(id, lengthCm);
       }
-      const actor = window.AQFishKit.createFish(id, lengthCm);
       actor._aqSpeciesId = id;
       actor._aqBuiltLength = Math.max(actor.length, 0.001);
       actor._aqPosition = new THREE.Vector3(); actor._aqTargetPosition = new THREE.Vector3();
@@ -79,7 +83,7 @@
       // Tail-beat rate follows speed; ease it and soft-cap it so sprints never look mechanical.
       const lenCm = Math.max(1, agent.len), bls = Math.max(0, agent.speed) / lenCm;
       const soft = bls < 1 ? bls : Math.min(1.7, 1 + (bls - 1) * .25);
-      const wantAnim = soft * THREE.MathUtils.clamp(Math.pow(25 / lenCm, .3), .65, 1) * lenCm / 100;
+      const wantAnim = soft * THREE.MathUtils.clamp(Math.pow(25 / lenCm, .3), .65, 1) * lenCm / 100 * (actor._aqBeat || 1);
       actor._aqSpd = actor._aqSpd === undefined ? wantAnim : actor._aqSpd + (wantAnim - actor._aqSpd) * (1 - Math.exp(-safeDt * 2.5));
       actor._aqDrive.speed = actor._aqSpd;
       actor._aqDrive.turnRate = actor._aqTurnRate;

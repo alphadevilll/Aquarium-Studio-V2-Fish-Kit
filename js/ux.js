@@ -232,7 +232,7 @@ function morePaint() {
   const mode = h('select', { onchange: e => App.set('perfMode', e.target.value, 'perf') }, h('option', { value: 'auto', selected: App.S.perfMode === 'auto' }, 'Automatic'), ...A.PERF.map(p => h('option', { value: p.id, selected: App.S.perfMode === p.id }, p.label)));
   morePage.replaceChildren(
     sec('Camera', act('Whole tank', () => App.camPreset('front')), act('Angled', () => App.camPreset('q')), act('From top', () => App.camPreset('top')), act('Low', () => App.camPreset('low')), act('Side', () => App.camPreset('side')), act('Fish-eye', () => clickTop('bfpv')), act('Auto-orbit', () => V8.tap('t')), act('Follow angle', () => V8.tap('c')), act('See through plants', () => V8.tap('v'))),
-    sec('Things to do', act('Surprise me', () => clickTop('bsur')), act('Different decor, same tank', shuffle('fish')), act('Different fish, same tank', shuffle('decor')), act('Drive a fish', () => clickTop('bdrive')), act('Random fish', () => clickTop('brf')), act('Random prop', () => clickTop('brp')), act('New plants', () => clickTop('bnp')), act('New decor', () => clickTop('bnd')), act('Move keys', () => V8.pad(true)), act('Choose an event', () => V8.showEvents && V8.showEvents(true))),
+    sec('Things to do', act('Surprise me', () => clickTop('bsur')), act('Fish maker', () => { close(); A.Maker.open(); }), act('Different decor, same tank', shuffle('fish')), act('Different fish, same tank', shuffle('decor')), act('Drive a fish', () => clickTop('bdrive')), act('Random fish', () => clickTop('brf')), act('Random prop', () => clickTop('brp')), act('New plants', () => clickTop('bnp')), act('New decor', () => clickTop('bnd')), act('Move keys', () => V8.pad(true)), act('Choose an event', () => V8.showEvents && V8.showEvents(true))),
     autoCard(),
     sec('Screen', act('Screensaver', () => topBtn(/Screensaver/)), act('Hide menus', () => document.body.classList.add('hide-ui')), act('Hide everything', () => document.body.classList.add('zen')), act('Fullscreen', () => clickTop('bfs')), act('All shortcuts', () => V8.tap('?', true)), act('Save & load', () => { state.tank = 'Files'; open('tank', 'full'); }, true)),
     h('section', { class: 'ux-card' }, h('div', { class: 'ux-h ux-static' }, 'Picture and speed'), h('div', { class: 'ux-b' }, h('div', { class: 'row s' }, h('label', {}, 'Sharpness'), q), h('div', { class: 'row s' }, h('label', {}, 'Effects'), mode), h('div', { class: 'note' }, 'If a big tank stutters, choose Smooth.'))),
@@ -258,13 +258,13 @@ Object.assign(Store, {
   refresh() { if (this.el && this.el.classList.contains('open')) { this.cats(); this.detail(); } },
   render() { this.cats(); this.grid(); },
   cats() {
-    const list = [['fav', 'Favourites', this.favs.size], ...A.CAT_ORDER.map(k => [k, A.CATS[k].replace(/ &.*/, ''), App.lib.items.filter(i => i.cat === k).length])];
-    this.cEl.replaceChildren(...list.map(([k, l, n]) => h('button', { class: this.cat === k ? 'on' : '', onclick: () => { this.cat = k; this.sel = null; this.cats(); this.grid(); } }, l, h('small', {}, n))));
+    const list = [['fav', 'Favourites', this.favs.size], ['mine', 'My creatures', App.lib.items.filter(i => i.custom).length], ...A.CAT_ORDER.map(k => [k, A.CATS[k].replace(/ &.*/, ''), App.lib.items.filter(i => i.cat === k).length])];
+    this.cEl.replaceChildren(h('button', { class: 'ux-make', onclick: () => { this.close(); close(); A.Maker.open(); } }, '✚ Fish maker'), ...list.map(([k, l, n]) => h('button', { class: this.cat === k ? 'on' : '', onclick: () => { this.cat = k; this.sel = null; this.cats(); this.grid(); } }, l, h('small', {}, n))));
   },
-  items() { let l = App.lib.items.filter(i => this.cat === 'fav' ? this.favs.has(i.key) : i.cat === this.cat); if (this.q) l = App.lib.items.filter(i => (i.label + ' ' + i.id).toLowerCase().includes(this.q)); if (this.show !== 'all') l = l.filter(i => i.src === this.show); return l.sort((a, b) => a.label.localeCompare(b.label)); },
+  items() { let l = App.lib.items.filter(i => this.cat === 'fav' ? this.favs.has(i.key) : this.cat === 'mine' ? i.custom : i.cat === this.cat); if (this.q) l = App.lib.items.filter(i => (i.label + ' ' + i.id).toLowerCase().includes(this.q)); if (this.show !== 'all') l = l.filter(i => i.src === this.show); return l.sort((a, b) => a.label.localeCompare(b.label)); },
   grid() {
     this.list = this.items(); this.count = 0; this.cards = new Map(); this.io.disconnect(); this.gEl.replaceChildren(); this.gEl.scrollTop = 0;
-    if (!this.list.length) this.gEl.append(h('div', { class: 'note ux-empty' }, this.cat === 'fav' && !this.q ? 'Tap the star on anything to keep it here.' : 'Nothing found' + (this.q ? ' for “' + this.q + '”' : '') + '.'));
+    if (!this.list.length) this.gEl.append(h('div', { class: 'note ux-empty' }, this.cat === 'mine' && !this.q ? 'Your creations appear here. Open the Fish maker to build one.' : this.cat === 'fav' && !this.q ? 'Tap the star on anything to keep it here.' : 'Nothing found' + (this.q ? ' for “' + this.q + '”' : '') + '.'));
     this.sentinel = h('div', { class: 'ux-more' }); this.gEl.append(this.sentinel); this.more(); this.io.observe(this.sentinel);
     if (this.sel && !this.list.includes(this.sel)) this.sel = null; this.detail();
   },
@@ -292,7 +292,7 @@ Object.assign(Store, {
   },
   async put() {
     const it = this.sel, n = this.n; if (!it) return;
-    if (it.cat === 'fish' && it.prof.kind === 'swimmer' && (this.asSchool || n > 60)) { await App.schools.add(it.id, n, {}); App.toast('Added ' + n + '× ' + it.label + ' as a school'); }
+    if (it.cat === 'fish' && !it.custom && !it.critter && it.prof.kind === 'swimmer' && (this.asSchool || n > 60)) { await App.schools.add(it.id, n, {}); App.toast('Added ' + n + '× ' + it.label + ' as a school'); }
     else await this.add(it, n);
     this.detail();
   },
@@ -307,7 +307,7 @@ Object.assign(Store, {
     const extra = h('div', { class: 'ux-extra', hidden: !this.detailsOpen },
       h('div', { class: 'ux-amts' }, ...[1, 5, 10, 25, 50, 100, 250].filter(v => fish || v <= 50).map(v => h('button', { onclick: () => setN(v) }, v))),
       fish ? h('div', { class: 'note' }, it.prof.note + '. Shown ' + A.capLen(it.prof.len * App.S.fishScale, App.tank).toFixed(0) + ' cm in this tank.') : null,
-      fish && it.prof.kind === 'swimmer' ? h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: this.asSchool, onchange: e => { this.asSchool = e.target.checked; } }), ' Add as a fast school (automatic above 60)') : null,
+      fish && !it.custom && !it.critter && it.prof.kind === 'swimmer' ? h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: this.asSchool, onchange: e => { this.asSchool = e.target.checked; } }), ' Add as a fast school (automatic above 60)') : null,
       h('div', { class: 'g2' }, !fish ? h('button', { onclick: () => { App.placing = it; App.emit('placing'); this.close(); close(); App.toast('Tap the sand to place. Press Done to stop.'); } }, 'Place by tapping') : null,
         h('button', { onclick: () => this.fav(it) }, this.favs.has(it.key) ? '★ Favourite' : '☆ Add favourite'),
         it.src === 'm' && !it.fishKit ? h('button', { onclick: () => { it.thumb = null; it._tq = false; App.lib.queueThumb(it); } }, 'Redo picture') : null));

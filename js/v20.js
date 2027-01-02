@@ -188,9 +188,9 @@ const FIN_DEF = { op: .2, w: 1, len: .75, swirl: .4, col: 'ice', fast: true, off
 const FIN_COL = { ice: ['Ice blue', .7, .9, 1], white: ['White', .92, .94, .95], gold: ['Warm gold', 1, .8, .46], aqua: ['Aqua', .42, 1, .86], rose: ['Rose', 1, .62, .78] };
 A.finLines = { FINS, DEF: FIN_DEF, COL: FIN_COL, get: () => { const F = Object.assign({}, FIN_DEF, A.App.S.fin); F.off = Object.assign({}, F.off); return F; }, set(patch) { A.App.S.fin = Object.assign(this.get(), patch); A.App.dirty(); } };
 function tips(v) {
-  const A_ = v.actor; if (A_._tips) return A_._tips;
+  const A_ = v.actor; if (A_.isCritter) return null; if (A_._tips) return A_._tips;
   const body = A_.body || A_.mesh.root; A_.object.updateWorldMatrix(true, true); const inv = new THREE.Matrix4().copy(body.matrixWorld).invert(), M = new THREE.Matrix4(), p = V3(), pts = [];
-  body.traverse(m => { if (!m.isMesh || !m.geometry || !m.geometry.attributes.position) return; const pa = m.geometry.attributes.position, st = Math.max(1, Math.floor(pa.count / 2500)); M.multiplyMatrices(inv, m.matrixWorld); for (let i = 0; i < pa.count; i += st) { p.fromBufferAttribute(pa, i).applyMatrix4(M); pts.push([p.x, p.y, p.z]); } });
+  body.traverse(m => { if (!m.isMesh || m.userData.aqPart || !m.geometry || !m.geometry.attributes.position) return; const pa = m.geometry.attributes.position, fn = m.geometry.attributes._fin, st = Math.max(1, Math.floor(pa.count / 2500)); M.multiplyMatrices(inv, m.matrixWorld); for (let i = 0; i < pa.count; i += st) { p.fromBufferAttribute(pa, i); if (A_.aqShape) A_.aqShape(p.x, p.y, p.z, fn ? Math.round(fn.getX(i)) : 0, p); p.applyMatrix4(M); pts.push([p.x, p.y, p.z]); } });
   if (pts.length < 30) return null;
   const box = [0, 1, 2].map(i => [Math.min(...pts.map(q => q[i])), Math.max(...pts.map(q => q[i]))]), [bx, by, bz] = box, cx = (bx[0] + bx[1]) / 2, cy = (by[0] + by[1]) / 2, zr = bz[1] - bz[0] || 1;
   const out = [], best = (fin, f0, f1, score) => { let b = null, s = -1e18; for (const q of pts) { const f = (q[2] - bz[0]) / zr; if (f < f0 || f > f1) continue; const v_ = score(q[0] - cx, q[1] - cy); if (v_ > s) { s = v_; b = q; } } if (b) out.push({ fin, p: b, tail: clamp(1 - (b[2] - bz[0]) / zr / .35, 0, 1) }); };
